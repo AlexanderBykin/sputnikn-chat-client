@@ -910,9 +910,7 @@ class $RoomEventMessageTable extends RoomEventMessage
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES room (id)',
-    ),
+    $customConstraints: 'REFERENCES room (id)',
   );
   static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
   @override
@@ -922,9 +920,7 @@ class $RoomEventMessageTable extends RoomEventMessage
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES user (id)',
-    ),
+    $customConstraints: 'REFERENCES user (id)',
   );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
@@ -970,6 +966,18 @@ class $RoomEventMessageTable extends RoomEventMessage
     type: DriftSqlType.dateTime,
     requiredDuringInsert: true,
   );
+  static const VerificationMeta _parentMessageIdMeta = const VerificationMeta(
+    'parentMessageId',
+  );
+  @override
+  late final GeneratedColumn<String> parentMessageId = GeneratedColumn<String>(
+    'parent_message_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'REFERENCES room_event_message (id)',
+  );
   @override
   List<GeneratedColumn> get $columns => [
     id,
@@ -979,6 +987,7 @@ class $RoomEventMessageTable extends RoomEventMessage
     version,
     dateCreate,
     dateEdit,
+    parentMessageId,
   ];
   @override
   String get aliasedName => _alias ?? actualTableName;
@@ -1045,6 +1054,15 @@ class $RoomEventMessageTable extends RoomEventMessage
     } else if (isInserting) {
       context.missing(_dateEditMeta);
     }
+    if (data.containsKey('parent_message_id')) {
+      context.handle(
+        _parentMessageIdMeta,
+        parentMessageId.isAcceptableOrUnknown(
+          data['parent_message_id']!,
+          _parentMessageIdMeta,
+        ),
+      );
+    }
     return context;
   }
 
@@ -1082,6 +1100,10 @@ class $RoomEventMessageTable extends RoomEventMessage
         DriftSqlType.dateTime,
         data['${effectivePrefix}date_edit'],
       )!,
+      parentMessageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_message_id'],
+      ),
     );
   }
 
@@ -1100,6 +1122,7 @@ class RoomEventMessageData extends DataClass
   final int version;
   final DateTime dateCreate;
   final DateTime dateEdit;
+  final String? parentMessageId;
   const RoomEventMessageData({
     required this.id,
     required this.roomId,
@@ -1108,6 +1131,7 @@ class RoomEventMessageData extends DataClass
     required this.version,
     required this.dateCreate,
     required this.dateEdit,
+    this.parentMessageId,
   });
   @override
   Map<String, Expression> toColumns(bool nullToAbsent) {
@@ -1119,6 +1143,9 @@ class RoomEventMessageData extends DataClass
     map['version'] = Variable<int>(version);
     map['date_create'] = Variable<DateTime>(dateCreate);
     map['date_edit'] = Variable<DateTime>(dateEdit);
+    if (!nullToAbsent || parentMessageId != null) {
+      map['parent_message_id'] = Variable<String>(parentMessageId);
+    }
     return map;
   }
 
@@ -1131,6 +1158,9 @@ class RoomEventMessageData extends DataClass
       version: Value(version),
       dateCreate: Value(dateCreate),
       dateEdit: Value(dateEdit),
+      parentMessageId: parentMessageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentMessageId),
     );
   }
 
@@ -1147,6 +1177,7 @@ class RoomEventMessageData extends DataClass
       version: serializer.fromJson<int>(json['version']),
       dateCreate: serializer.fromJson<DateTime>(json['dateCreate']),
       dateEdit: serializer.fromJson<DateTime>(json['dateEdit']),
+      parentMessageId: serializer.fromJson<String?>(json['parentMessageId']),
     );
   }
   @override
@@ -1160,6 +1191,7 @@ class RoomEventMessageData extends DataClass
       'version': serializer.toJson<int>(version),
       'dateCreate': serializer.toJson<DateTime>(dateCreate),
       'dateEdit': serializer.toJson<DateTime>(dateEdit),
+      'parentMessageId': serializer.toJson<String?>(parentMessageId),
     };
   }
 
@@ -1171,6 +1203,7 @@ class RoomEventMessageData extends DataClass
     int? version,
     DateTime? dateCreate,
     DateTime? dateEdit,
+    Value<String?> parentMessageId = const Value.absent(),
   }) => RoomEventMessageData(
     id: id ?? this.id,
     roomId: roomId ?? this.roomId,
@@ -1179,6 +1212,9 @@ class RoomEventMessageData extends DataClass
     version: version ?? this.version,
     dateCreate: dateCreate ?? this.dateCreate,
     dateEdit: dateEdit ?? this.dateEdit,
+    parentMessageId: parentMessageId.present
+        ? parentMessageId.value
+        : this.parentMessageId,
   );
   RoomEventMessageData copyWithCompanion(RoomEventMessageCompanion data) {
     return RoomEventMessageData(
@@ -1191,6 +1227,9 @@ class RoomEventMessageData extends DataClass
           ? data.dateCreate.value
           : this.dateCreate,
       dateEdit: data.dateEdit.present ? data.dateEdit.value : this.dateEdit,
+      parentMessageId: data.parentMessageId.present
+          ? data.parentMessageId.value
+          : this.parentMessageId,
     );
   }
 
@@ -1203,14 +1242,23 @@ class RoomEventMessageData extends DataClass
           ..write('content: $content, ')
           ..write('version: $version, ')
           ..write('dateCreate: $dateCreate, ')
-          ..write('dateEdit: $dateEdit')
+          ..write('dateEdit: $dateEdit, ')
+          ..write('parentMessageId: $parentMessageId')
           ..write(')'))
         .toString();
   }
 
   @override
-  int get hashCode =>
-      Object.hash(id, roomId, userId, content, version, dateCreate, dateEdit);
+  int get hashCode => Object.hash(
+    id,
+    roomId,
+    userId,
+    content,
+    version,
+    dateCreate,
+    dateEdit,
+    parentMessageId,
+  );
   @override
   bool operator ==(Object other) =>
       identical(this, other) ||
@@ -1221,7 +1269,8 @@ class RoomEventMessageData extends DataClass
           other.content == this.content &&
           other.version == this.version &&
           other.dateCreate == this.dateCreate &&
-          other.dateEdit == this.dateEdit);
+          other.dateEdit == this.dateEdit &&
+          other.parentMessageId == this.parentMessageId);
 }
 
 class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
@@ -1232,6 +1281,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
   final Value<int> version;
   final Value<DateTime> dateCreate;
   final Value<DateTime> dateEdit;
+  final Value<String?> parentMessageId;
   final Value<int> rowid;
   const RoomEventMessageCompanion({
     this.id = const Value.absent(),
@@ -1241,6 +1291,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
     this.version = const Value.absent(),
     this.dateCreate = const Value.absent(),
     this.dateEdit = const Value.absent(),
+    this.parentMessageId = const Value.absent(),
     this.rowid = const Value.absent(),
   });
   RoomEventMessageCompanion.insert({
@@ -1251,6 +1302,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
     required int version,
     required DateTime dateCreate,
     required DateTime dateEdit,
+    this.parentMessageId = const Value.absent(),
     this.rowid = const Value.absent(),
   }) : id = Value(id),
        roomId = Value(roomId),
@@ -1267,6 +1319,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
     Expression<int>? version,
     Expression<DateTime>? dateCreate,
     Expression<DateTime>? dateEdit,
+    Expression<String>? parentMessageId,
     Expression<int>? rowid,
   }) {
     return RawValuesInsertable({
@@ -1277,6 +1330,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
       if (version != null) 'version': version,
       if (dateCreate != null) 'date_create': dateCreate,
       if (dateEdit != null) 'date_edit': dateEdit,
+      if (parentMessageId != null) 'parent_message_id': parentMessageId,
       if (rowid != null) 'rowid': rowid,
     });
   }
@@ -1289,6 +1343,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
     Value<int>? version,
     Value<DateTime>? dateCreate,
     Value<DateTime>? dateEdit,
+    Value<String?>? parentMessageId,
     Value<int>? rowid,
   }) {
     return RoomEventMessageCompanion(
@@ -1299,6 +1354,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
       version: version ?? this.version,
       dateCreate: dateCreate ?? this.dateCreate,
       dateEdit: dateEdit ?? this.dateEdit,
+      parentMessageId: parentMessageId ?? this.parentMessageId,
       rowid: rowid ?? this.rowid,
     );
   }
@@ -1327,6 +1383,9 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
     if (dateEdit.present) {
       map['date_edit'] = Variable<DateTime>(dateEdit.value);
     }
+    if (parentMessageId.present) {
+      map['parent_message_id'] = Variable<String>(parentMessageId.value);
+    }
     if (rowid.present) {
       map['rowid'] = Variable<int>(rowid.value);
     }
@@ -1343,6 +1402,7 @@ class RoomEventMessageCompanion extends UpdateCompanion<RoomEventMessageData> {
           ..write('version: $version, ')
           ..write('dateCreate: $dateCreate, ')
           ..write('dateEdit: $dateEdit, ')
+          ..write('parentMessageId: $parentMessageId, ')
           ..write('rowid: $rowid')
           ..write(')'))
         .toString();
@@ -1378,9 +1438,7 @@ class $RoomEventMessageAttachmentTable extends RoomEventMessageAttachment
         false,
         type: DriftSqlType.string,
         requiredDuringInsert: true,
-        defaultConstraints: GeneratedColumn.constraintIsAlways(
-          'REFERENCES room_event_message (id)',
-        ),
+        $customConstraints: 'REFERENCES room_event_message (id)',
       );
   static const VerificationMeta _chatAttachmentIdMeta = const VerificationMeta(
     'chatAttachmentId',
@@ -1779,9 +1837,7 @@ class $RoomEventMessageReactionTable extends RoomEventMessageReaction
         false,
         type: DriftSqlType.string,
         requiredDuringInsert: true,
-        defaultConstraints: GeneratedColumn.constraintIsAlways(
-          'REFERENCES room_event_message (id)',
-        ),
+        $customConstraints: 'REFERENCES room_event_message (id)',
       );
   static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
   @override
@@ -1791,9 +1847,7 @@ class $RoomEventMessageReactionTable extends RoomEventMessageReaction
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES user (id)',
-    ),
+    $customConstraints: 'REFERENCES user (id)',
   );
   static const VerificationMeta _contentMeta = const VerificationMeta(
     'content',
@@ -2519,9 +2573,7 @@ class $RoomMemberTable extends RoomMember
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES room (id)',
-    ),
+    $customConstraints: 'REFERENCES room (id)',
   );
   static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
   @override
@@ -2531,9 +2583,7 @@ class $RoomMemberTable extends RoomMember
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES user (id)',
-    ),
+    $customConstraints: 'REFERENCES user (id)',
   );
   @override
   late final GeneratedColumnWithTypeConverter<MemberStatus, int> memberStatus =
@@ -2555,18 +2605,6 @@ class $RoomMemberTable extends RoomMember
     type: DriftSqlType.int,
     requiredDuringInsert: true,
   );
-  static const VerificationMeta _lastReadMarkerMeta = const VerificationMeta(
-    'lastReadMarker',
-  );
-  @override
-  late final GeneratedColumn<DateTime> lastReadMarker =
-      GeneratedColumn<DateTime>(
-        'last_read_marker',
-        aliasedName,
-        true,
-        type: DriftSqlType.dateTime,
-        requiredDuringInsert: false,
-      );
   static const VerificationMeta _dateCreateMeta = const VerificationMeta(
     'dateCreate',
   );
@@ -2595,7 +2633,6 @@ class $RoomMemberTable extends RoomMember
     userId,
     memberStatus,
     permission,
-    lastReadMarker,
     dateCreate,
     dateUpdate,
   ];
@@ -2634,15 +2671,6 @@ class $RoomMemberTable extends RoomMember
       );
     } else if (isInserting) {
       context.missing(_permissionMeta);
-    }
-    if (data.containsKey('last_read_marker')) {
-      context.handle(
-        _lastReadMarkerMeta,
-        lastReadMarker.isAcceptableOrUnknown(
-          data['last_read_marker']!,
-          _lastReadMarkerMeta,
-        ),
-      );
     }
     if (data.containsKey('date_create')) {
       context.handle(
@@ -2685,10 +2713,6 @@ class $RoomMemberTable extends RoomMember
         DriftSqlType.int,
         data['${effectivePrefix}permission'],
       )!,
-      lastReadMarker: attachedDatabase.typeMapping.read(
-        DriftSqlType.dateTime,
-        data['${effectivePrefix}last_read_marker'],
-      ),
       dateCreate: attachedDatabase.typeMapping.read(
         DriftSqlType.dateTime,
         data['${effectivePrefix}date_create'],
@@ -2714,7 +2738,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
   final String userId;
   final MemberStatus memberStatus;
   final int permission;
-  final DateTime? lastReadMarker;
   final DateTime dateCreate;
   final DateTime? dateUpdate;
   const RoomMemberData({
@@ -2722,7 +2745,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
     required this.userId,
     required this.memberStatus,
     required this.permission,
-    this.lastReadMarker,
     required this.dateCreate,
     this.dateUpdate,
   });
@@ -2737,9 +2759,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
       );
     }
     map['permission'] = Variable<int>(permission);
-    if (!nullToAbsent || lastReadMarker != null) {
-      map['last_read_marker'] = Variable<DateTime>(lastReadMarker);
-    }
     map['date_create'] = Variable<DateTime>(dateCreate);
     if (!nullToAbsent || dateUpdate != null) {
       map['date_update'] = Variable<DateTime>(dateUpdate);
@@ -2753,9 +2772,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
       userId: Value(userId),
       memberStatus: Value(memberStatus),
       permission: Value(permission),
-      lastReadMarker: lastReadMarker == null && nullToAbsent
-          ? const Value.absent()
-          : Value(lastReadMarker),
       dateCreate: Value(dateCreate),
       dateUpdate: dateUpdate == null && nullToAbsent
           ? const Value.absent()
@@ -2775,7 +2791,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
         serializer.fromJson<int>(json['memberStatus']),
       ),
       permission: serializer.fromJson<int>(json['permission']),
-      lastReadMarker: serializer.fromJson<DateTime?>(json['lastReadMarker']),
       dateCreate: serializer.fromJson<DateTime>(json['dateCreate']),
       dateUpdate: serializer.fromJson<DateTime?>(json['dateUpdate']),
     );
@@ -2790,7 +2805,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
         $RoomMemberTable.$convertermemberStatus.toJson(memberStatus),
       ),
       'permission': serializer.toJson<int>(permission),
-      'lastReadMarker': serializer.toJson<DateTime?>(lastReadMarker),
       'dateCreate': serializer.toJson<DateTime>(dateCreate),
       'dateUpdate': serializer.toJson<DateTime?>(dateUpdate),
     };
@@ -2801,7 +2815,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
     String? userId,
     MemberStatus? memberStatus,
     int? permission,
-    Value<DateTime?> lastReadMarker = const Value.absent(),
     DateTime? dateCreate,
     Value<DateTime?> dateUpdate = const Value.absent(),
   }) => RoomMemberData(
@@ -2809,9 +2822,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
     userId: userId ?? this.userId,
     memberStatus: memberStatus ?? this.memberStatus,
     permission: permission ?? this.permission,
-    lastReadMarker: lastReadMarker.present
-        ? lastReadMarker.value
-        : this.lastReadMarker,
     dateCreate: dateCreate ?? this.dateCreate,
     dateUpdate: dateUpdate.present ? dateUpdate.value : this.dateUpdate,
   );
@@ -2825,9 +2835,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
       permission: data.permission.present
           ? data.permission.value
           : this.permission,
-      lastReadMarker: data.lastReadMarker.present
-          ? data.lastReadMarker.value
-          : this.lastReadMarker,
       dateCreate: data.dateCreate.present
           ? data.dateCreate.value
           : this.dateCreate,
@@ -2844,7 +2851,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
           ..write('userId: $userId, ')
           ..write('memberStatus: $memberStatus, ')
           ..write('permission: $permission, ')
-          ..write('lastReadMarker: $lastReadMarker, ')
           ..write('dateCreate: $dateCreate, ')
           ..write('dateUpdate: $dateUpdate')
           ..write(')'))
@@ -2857,7 +2863,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
     userId,
     memberStatus,
     permission,
-    lastReadMarker,
     dateCreate,
     dateUpdate,
   );
@@ -2869,7 +2874,6 @@ class RoomMemberData extends DataClass implements Insertable<RoomMemberData> {
           other.userId == this.userId &&
           other.memberStatus == this.memberStatus &&
           other.permission == this.permission &&
-          other.lastReadMarker == this.lastReadMarker &&
           other.dateCreate == this.dateCreate &&
           other.dateUpdate == this.dateUpdate);
 }
@@ -2879,7 +2883,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
   final Value<String> userId;
   final Value<MemberStatus> memberStatus;
   final Value<int> permission;
-  final Value<DateTime?> lastReadMarker;
   final Value<DateTime> dateCreate;
   final Value<DateTime?> dateUpdate;
   final Value<int> rowid;
@@ -2888,7 +2891,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
     this.userId = const Value.absent(),
     this.memberStatus = const Value.absent(),
     this.permission = const Value.absent(),
-    this.lastReadMarker = const Value.absent(),
     this.dateCreate = const Value.absent(),
     this.dateUpdate = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2898,7 +2900,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
     required String userId,
     required MemberStatus memberStatus,
     required int permission,
-    this.lastReadMarker = const Value.absent(),
     required DateTime dateCreate,
     this.dateUpdate = const Value.absent(),
     this.rowid = const Value.absent(),
@@ -2912,7 +2913,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
     Expression<String>? userId,
     Expression<int>? memberStatus,
     Expression<int>? permission,
-    Expression<DateTime>? lastReadMarker,
     Expression<DateTime>? dateCreate,
     Expression<DateTime>? dateUpdate,
     Expression<int>? rowid,
@@ -2922,7 +2922,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
       if (userId != null) 'user_id': userId,
       if (memberStatus != null) 'member_status': memberStatus,
       if (permission != null) 'permission': permission,
-      if (lastReadMarker != null) 'last_read_marker': lastReadMarker,
       if (dateCreate != null) 'date_create': dateCreate,
       if (dateUpdate != null) 'date_update': dateUpdate,
       if (rowid != null) 'rowid': rowid,
@@ -2934,7 +2933,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
     Value<String>? userId,
     Value<MemberStatus>? memberStatus,
     Value<int>? permission,
-    Value<DateTime?>? lastReadMarker,
     Value<DateTime>? dateCreate,
     Value<DateTime?>? dateUpdate,
     Value<int>? rowid,
@@ -2944,7 +2942,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
       userId: userId ?? this.userId,
       memberStatus: memberStatus ?? this.memberStatus,
       permission: permission ?? this.permission,
-      lastReadMarker: lastReadMarker ?? this.lastReadMarker,
       dateCreate: dateCreate ?? this.dateCreate,
       dateUpdate: dateUpdate ?? this.dateUpdate,
       rowid: rowid ?? this.rowid,
@@ -2968,9 +2965,6 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
     if (permission.present) {
       map['permission'] = Variable<int>(permission.value);
     }
-    if (lastReadMarker.present) {
-      map['last_read_marker'] = Variable<DateTime>(lastReadMarker.value);
-    }
     if (dateCreate.present) {
       map['date_create'] = Variable<DateTime>(dateCreate.value);
     }
@@ -2990,6 +2984,449 @@ class RoomMemberCompanion extends UpdateCompanion<RoomMemberData> {
           ..write('userId: $userId, ')
           ..write('memberStatus: $memberStatus, ')
           ..write('permission: $permission, ')
+          ..write('dateCreate: $dateCreate, ')
+          ..write('dateUpdate: $dateUpdate, ')
+          ..write('rowid: $rowid')
+          ..write(')'))
+        .toString();
+  }
+}
+
+class $RoomReadMarkerTable extends RoomReadMarker
+    with TableInfo<$RoomReadMarkerTable, RoomReadMarkerData> {
+  @override
+  final GeneratedDatabase attachedDatabase;
+  final String? _alias;
+  $RoomReadMarkerTable(this.attachedDatabase, [this._alias]);
+  static const VerificationMeta _roomIdMeta = const VerificationMeta('roomId');
+  @override
+  late final GeneratedColumn<String> roomId = GeneratedColumn<String>(
+    'room_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'REFERENCES room (id)',
+  );
+  static const VerificationMeta _parentMessageIdMeta = const VerificationMeta(
+    'parentMessageId',
+  );
+  @override
+  late final GeneratedColumn<String> parentMessageId = GeneratedColumn<String>(
+    'parent_message_id',
+    aliasedName,
+    true,
+    type: DriftSqlType.string,
+    requiredDuringInsert: false,
+    $customConstraints: 'REFERENCES room_event_message (id)',
+  );
+  static const VerificationMeta _userIdMeta = const VerificationMeta('userId');
+  @override
+  late final GeneratedColumn<String> userId = GeneratedColumn<String>(
+    'user_id',
+    aliasedName,
+    false,
+    type: DriftSqlType.string,
+    requiredDuringInsert: true,
+    $customConstraints: 'REFERENCES user (id)',
+  );
+  static const VerificationMeta _lastReadMarkerMeta = const VerificationMeta(
+    'lastReadMarker',
+  );
+  @override
+  late final GeneratedColumn<DateTime> lastReadMarker =
+      GeneratedColumn<DateTime>(
+        'last_read_marker',
+        aliasedName,
+        false,
+        type: DriftSqlType.dateTime,
+        requiredDuringInsert: true,
+      );
+  static const VerificationMeta _dateCreateMeta = const VerificationMeta(
+    'dateCreate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dateCreate = GeneratedColumn<DateTime>(
+    'date_create',
+    aliasedName,
+    false,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: true,
+  );
+  static const VerificationMeta _dateUpdateMeta = const VerificationMeta(
+    'dateUpdate',
+  );
+  @override
+  late final GeneratedColumn<DateTime> dateUpdate = GeneratedColumn<DateTime>(
+    'date_update',
+    aliasedName,
+    true,
+    type: DriftSqlType.dateTime,
+    requiredDuringInsert: false,
+  );
+  @override
+  List<GeneratedColumn> get $columns => [
+    roomId,
+    parentMessageId,
+    userId,
+    lastReadMarker,
+    dateCreate,
+    dateUpdate,
+  ];
+  @override
+  String get aliasedName => _alias ?? actualTableName;
+  @override
+  String get actualTableName => $name;
+  static const String $name = 'room_read_marker';
+  @override
+  VerificationContext validateIntegrity(
+    Insertable<RoomReadMarkerData> instance, {
+    bool isInserting = false,
+  }) {
+    final context = VerificationContext();
+    final data = instance.toColumns(true);
+    if (data.containsKey('room_id')) {
+      context.handle(
+        _roomIdMeta,
+        roomId.isAcceptableOrUnknown(data['room_id']!, _roomIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_roomIdMeta);
+    }
+    if (data.containsKey('parent_message_id')) {
+      context.handle(
+        _parentMessageIdMeta,
+        parentMessageId.isAcceptableOrUnknown(
+          data['parent_message_id']!,
+          _parentMessageIdMeta,
+        ),
+      );
+    }
+    if (data.containsKey('user_id')) {
+      context.handle(
+        _userIdMeta,
+        userId.isAcceptableOrUnknown(data['user_id']!, _userIdMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_userIdMeta);
+    }
+    if (data.containsKey('last_read_marker')) {
+      context.handle(
+        _lastReadMarkerMeta,
+        lastReadMarker.isAcceptableOrUnknown(
+          data['last_read_marker']!,
+          _lastReadMarkerMeta,
+        ),
+      );
+    } else if (isInserting) {
+      context.missing(_lastReadMarkerMeta);
+    }
+    if (data.containsKey('date_create')) {
+      context.handle(
+        _dateCreateMeta,
+        dateCreate.isAcceptableOrUnknown(data['date_create']!, _dateCreateMeta),
+      );
+    } else if (isInserting) {
+      context.missing(_dateCreateMeta);
+    }
+    if (data.containsKey('date_update')) {
+      context.handle(
+        _dateUpdateMeta,
+        dateUpdate.isAcceptableOrUnknown(data['date_update']!, _dateUpdateMeta),
+      );
+    }
+    return context;
+  }
+
+  @override
+  Set<GeneratedColumn> get $primaryKey => const {};
+  @override
+  List<Set<GeneratedColumn>> get uniqueKeys => [
+    {roomId, userId, parentMessageId},
+  ];
+  @override
+  RoomReadMarkerData map(Map<String, dynamic> data, {String? tablePrefix}) {
+    final effectivePrefix = tablePrefix != null ? '$tablePrefix.' : '';
+    return RoomReadMarkerData(
+      roomId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}room_id'],
+      )!,
+      parentMessageId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}parent_message_id'],
+      ),
+      userId: attachedDatabase.typeMapping.read(
+        DriftSqlType.string,
+        data['${effectivePrefix}user_id'],
+      )!,
+      lastReadMarker: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}last_read_marker'],
+      )!,
+      dateCreate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date_create'],
+      )!,
+      dateUpdate: attachedDatabase.typeMapping.read(
+        DriftSqlType.dateTime,
+        data['${effectivePrefix}date_update'],
+      ),
+    );
+  }
+
+  @override
+  $RoomReadMarkerTable createAlias(String alias) {
+    return $RoomReadMarkerTable(attachedDatabase, alias);
+  }
+}
+
+class RoomReadMarkerData extends DataClass
+    implements Insertable<RoomReadMarkerData> {
+  final String roomId;
+  final String? parentMessageId;
+  final String userId;
+  final DateTime lastReadMarker;
+  final DateTime dateCreate;
+  final DateTime? dateUpdate;
+  const RoomReadMarkerData({
+    required this.roomId,
+    this.parentMessageId,
+    required this.userId,
+    required this.lastReadMarker,
+    required this.dateCreate,
+    this.dateUpdate,
+  });
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    map['room_id'] = Variable<String>(roomId);
+    if (!nullToAbsent || parentMessageId != null) {
+      map['parent_message_id'] = Variable<String>(parentMessageId);
+    }
+    map['user_id'] = Variable<String>(userId);
+    map['last_read_marker'] = Variable<DateTime>(lastReadMarker);
+    map['date_create'] = Variable<DateTime>(dateCreate);
+    if (!nullToAbsent || dateUpdate != null) {
+      map['date_update'] = Variable<DateTime>(dateUpdate);
+    }
+    return map;
+  }
+
+  RoomReadMarkerCompanion toCompanion(bool nullToAbsent) {
+    return RoomReadMarkerCompanion(
+      roomId: Value(roomId),
+      parentMessageId: parentMessageId == null && nullToAbsent
+          ? const Value.absent()
+          : Value(parentMessageId),
+      userId: Value(userId),
+      lastReadMarker: Value(lastReadMarker),
+      dateCreate: Value(dateCreate),
+      dateUpdate: dateUpdate == null && nullToAbsent
+          ? const Value.absent()
+          : Value(dateUpdate),
+    );
+  }
+
+  factory RoomReadMarkerData.fromJson(
+    Map<String, dynamic> json, {
+    ValueSerializer? serializer,
+  }) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return RoomReadMarkerData(
+      roomId: serializer.fromJson<String>(json['roomId']),
+      parentMessageId: serializer.fromJson<String?>(json['parentMessageId']),
+      userId: serializer.fromJson<String>(json['userId']),
+      lastReadMarker: serializer.fromJson<DateTime>(json['lastReadMarker']),
+      dateCreate: serializer.fromJson<DateTime>(json['dateCreate']),
+      dateUpdate: serializer.fromJson<DateTime?>(json['dateUpdate']),
+    );
+  }
+  @override
+  Map<String, dynamic> toJson({ValueSerializer? serializer}) {
+    serializer ??= driftRuntimeOptions.defaultSerializer;
+    return <String, dynamic>{
+      'roomId': serializer.toJson<String>(roomId),
+      'parentMessageId': serializer.toJson<String?>(parentMessageId),
+      'userId': serializer.toJson<String>(userId),
+      'lastReadMarker': serializer.toJson<DateTime>(lastReadMarker),
+      'dateCreate': serializer.toJson<DateTime>(dateCreate),
+      'dateUpdate': serializer.toJson<DateTime?>(dateUpdate),
+    };
+  }
+
+  RoomReadMarkerData copyWith({
+    String? roomId,
+    Value<String?> parentMessageId = const Value.absent(),
+    String? userId,
+    DateTime? lastReadMarker,
+    DateTime? dateCreate,
+    Value<DateTime?> dateUpdate = const Value.absent(),
+  }) => RoomReadMarkerData(
+    roomId: roomId ?? this.roomId,
+    parentMessageId: parentMessageId.present
+        ? parentMessageId.value
+        : this.parentMessageId,
+    userId: userId ?? this.userId,
+    lastReadMarker: lastReadMarker ?? this.lastReadMarker,
+    dateCreate: dateCreate ?? this.dateCreate,
+    dateUpdate: dateUpdate.present ? dateUpdate.value : this.dateUpdate,
+  );
+  RoomReadMarkerData copyWithCompanion(RoomReadMarkerCompanion data) {
+    return RoomReadMarkerData(
+      roomId: data.roomId.present ? data.roomId.value : this.roomId,
+      parentMessageId: data.parentMessageId.present
+          ? data.parentMessageId.value
+          : this.parentMessageId,
+      userId: data.userId.present ? data.userId.value : this.userId,
+      lastReadMarker: data.lastReadMarker.present
+          ? data.lastReadMarker.value
+          : this.lastReadMarker,
+      dateCreate: data.dateCreate.present
+          ? data.dateCreate.value
+          : this.dateCreate,
+      dateUpdate: data.dateUpdate.present
+          ? data.dateUpdate.value
+          : this.dateUpdate,
+    );
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoomReadMarkerData(')
+          ..write('roomId: $roomId, ')
+          ..write('parentMessageId: $parentMessageId, ')
+          ..write('userId: $userId, ')
+          ..write('lastReadMarker: $lastReadMarker, ')
+          ..write('dateCreate: $dateCreate, ')
+          ..write('dateUpdate: $dateUpdate')
+          ..write(')'))
+        .toString();
+  }
+
+  @override
+  int get hashCode => Object.hash(
+    roomId,
+    parentMessageId,
+    userId,
+    lastReadMarker,
+    dateCreate,
+    dateUpdate,
+  );
+  @override
+  bool operator ==(Object other) =>
+      identical(this, other) ||
+      (other is RoomReadMarkerData &&
+          other.roomId == this.roomId &&
+          other.parentMessageId == this.parentMessageId &&
+          other.userId == this.userId &&
+          other.lastReadMarker == this.lastReadMarker &&
+          other.dateCreate == this.dateCreate &&
+          other.dateUpdate == this.dateUpdate);
+}
+
+class RoomReadMarkerCompanion extends UpdateCompanion<RoomReadMarkerData> {
+  final Value<String> roomId;
+  final Value<String?> parentMessageId;
+  final Value<String> userId;
+  final Value<DateTime> lastReadMarker;
+  final Value<DateTime> dateCreate;
+  final Value<DateTime?> dateUpdate;
+  final Value<int> rowid;
+  const RoomReadMarkerCompanion({
+    this.roomId = const Value.absent(),
+    this.parentMessageId = const Value.absent(),
+    this.userId = const Value.absent(),
+    this.lastReadMarker = const Value.absent(),
+    this.dateCreate = const Value.absent(),
+    this.dateUpdate = const Value.absent(),
+    this.rowid = const Value.absent(),
+  });
+  RoomReadMarkerCompanion.insert({
+    required String roomId,
+    this.parentMessageId = const Value.absent(),
+    required String userId,
+    required DateTime lastReadMarker,
+    required DateTime dateCreate,
+    this.dateUpdate = const Value.absent(),
+    this.rowid = const Value.absent(),
+  }) : roomId = Value(roomId),
+       userId = Value(userId),
+       lastReadMarker = Value(lastReadMarker),
+       dateCreate = Value(dateCreate);
+  static Insertable<RoomReadMarkerData> custom({
+    Expression<String>? roomId,
+    Expression<String>? parentMessageId,
+    Expression<String>? userId,
+    Expression<DateTime>? lastReadMarker,
+    Expression<DateTime>? dateCreate,
+    Expression<DateTime>? dateUpdate,
+    Expression<int>? rowid,
+  }) {
+    return RawValuesInsertable({
+      if (roomId != null) 'room_id': roomId,
+      if (parentMessageId != null) 'parent_message_id': parentMessageId,
+      if (userId != null) 'user_id': userId,
+      if (lastReadMarker != null) 'last_read_marker': lastReadMarker,
+      if (dateCreate != null) 'date_create': dateCreate,
+      if (dateUpdate != null) 'date_update': dateUpdate,
+      if (rowid != null) 'rowid': rowid,
+    });
+  }
+
+  RoomReadMarkerCompanion copyWith({
+    Value<String>? roomId,
+    Value<String?>? parentMessageId,
+    Value<String>? userId,
+    Value<DateTime>? lastReadMarker,
+    Value<DateTime>? dateCreate,
+    Value<DateTime?>? dateUpdate,
+    Value<int>? rowid,
+  }) {
+    return RoomReadMarkerCompanion(
+      roomId: roomId ?? this.roomId,
+      parentMessageId: parentMessageId ?? this.parentMessageId,
+      userId: userId ?? this.userId,
+      lastReadMarker: lastReadMarker ?? this.lastReadMarker,
+      dateCreate: dateCreate ?? this.dateCreate,
+      dateUpdate: dateUpdate ?? this.dateUpdate,
+      rowid: rowid ?? this.rowid,
+    );
+  }
+
+  @override
+  Map<String, Expression> toColumns(bool nullToAbsent) {
+    final map = <String, Expression>{};
+    if (roomId.present) {
+      map['room_id'] = Variable<String>(roomId.value);
+    }
+    if (parentMessageId.present) {
+      map['parent_message_id'] = Variable<String>(parentMessageId.value);
+    }
+    if (userId.present) {
+      map['user_id'] = Variable<String>(userId.value);
+    }
+    if (lastReadMarker.present) {
+      map['last_read_marker'] = Variable<DateTime>(lastReadMarker.value);
+    }
+    if (dateCreate.present) {
+      map['date_create'] = Variable<DateTime>(dateCreate.value);
+    }
+    if (dateUpdate.present) {
+      map['date_update'] = Variable<DateTime>(dateUpdate.value);
+    }
+    if (rowid.present) {
+      map['rowid'] = Variable<int>(rowid.value);
+    }
+    return map;
+  }
+
+  @override
+  String toString() {
+    return (StringBuffer('RoomReadMarkerCompanion(')
+          ..write('roomId: $roomId, ')
+          ..write('parentMessageId: $parentMessageId, ')
+          ..write('userId: $userId, ')
           ..write('lastReadMarker: $lastReadMarker, ')
           ..write('dateCreate: $dateCreate, ')
           ..write('dateUpdate: $dateUpdate, ')
@@ -3022,9 +3459,7 @@ class $UserPushTable extends UserPush
     false,
     type: DriftSqlType.string,
     requiredDuringInsert: true,
-    defaultConstraints: GeneratedColumn.constraintIsAlways(
-      'REFERENCES user (id)',
-    ),
+    $customConstraints: 'REFERENCES user (id)',
   );
   static const VerificationMeta _deviceNameMeta = const VerificationMeta(
     'deviceName',
@@ -3330,7 +3765,12 @@ abstract class _$ChatDatabase extends GeneratedDatabase {
     this,
   );
   late final $RoomMemberTable roomMember = $RoomMemberTable(this);
+  late final $RoomReadMarkerTable roomReadMarker = $RoomReadMarkerTable(this);
   late final $UserPushTable userPush = $UserPushTable(this);
+  late final Index uxRoomReadMarkerRoomLevel = Index(
+    'ux_room_read_marker_room_level',
+    'CREATE UNIQUE INDEX IF NOT EXISTS ux_room_read_marker_room_level ON room_read_marker (room_id, user_id) WHERE parent_message_id IS NULL',
+  );
   @override
   Iterable<TableInfo<Table, Object?>> get allTables =>
       allSchemaEntities.whereType<TableInfo<Table, Object?>>();
@@ -3343,7 +3783,9 @@ abstract class _$ChatDatabase extends GeneratedDatabase {
     roomEventMessageReaction,
     roomEventSystem,
     roomMember,
+    roomReadMarker,
     userPush,
+    uxRoomReadMarkerRoomLevel,
   ];
 }
 
@@ -3365,50 +3807,6 @@ typedef $$RoomTableUpdateCompanionBuilder =
       Value<DateTime?> dateUpdate,
       Value<int> rowid,
     });
-
-final class $$RoomTableReferences
-    extends BaseReferences<_$ChatDatabase, $RoomTable, RoomData> {
-  $$RoomTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$RoomEventMessageTable, List<RoomEventMessageData>>
-  _roomEventMessageRefsTable(_$ChatDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.roomEventMessage,
-        aliasName: $_aliasNameGenerator(db.room.id, db.roomEventMessage.roomId),
-      );
-
-  $$RoomEventMessageTableProcessedTableManager get roomEventMessageRefs {
-    final manager = $$RoomEventMessageTableTableManager(
-      $_db,
-      $_db.roomEventMessage,
-    ).filter((f) => f.roomId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _roomEventMessageRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$RoomMemberTable, List<RoomMemberData>>
-  _roomMemberRefsTable(_$ChatDatabase db) => MultiTypedResultKey.fromTable(
-    db.roomMember,
-    aliasName: $_aliasNameGenerator(db.room.id, db.roomMember.roomId),
-  );
-
-  $$RoomMemberTableProcessedTableManager get roomMemberRefs {
-    final manager = $$RoomMemberTableTableManager(
-      $_db,
-      $_db.roomMember,
-    ).filter((f) => f.roomId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_roomMemberRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
 
 class $$RoomTableFilterComposer extends Composer<_$ChatDatabase, $RoomTable> {
   $$RoomTableFilterComposer({
@@ -3442,56 +3840,6 @@ class $$RoomTableFilterComposer extends Composer<_$ChatDatabase, $RoomTable> {
     column: $table.dateUpdate,
     builder: (column) => ColumnFilters(column),
   );
-
-  Expression<bool> roomEventMessageRefs(
-    Expression<bool> Function($$RoomEventMessageTableFilterComposer f) f,
-  ) {
-    final $$RoomEventMessageTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.roomId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableFilterComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> roomMemberRefs(
-    Expression<bool> Function($$RoomMemberTableFilterComposer f) f,
-  ) {
-    final $$RoomMemberTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomMember,
-      getReferencedColumn: (t) => t.roomId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomMemberTableFilterComposer(
-            $db: $db,
-            $table: $db.roomMember,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$RoomTableOrderingComposer extends Composer<_$ChatDatabase, $RoomTable> {
@@ -3555,56 +3903,6 @@ class $$RoomTableAnnotationComposer
     column: $table.dateUpdate,
     builder: (column) => column,
   );
-
-  Expression<T> roomEventMessageRefs<T extends Object>(
-    Expression<T> Function($$RoomEventMessageTableAnnotationComposer a) f,
-  ) {
-    final $$RoomEventMessageTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.roomId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> roomMemberRefs<T extends Object>(
-    Expression<T> Function($$RoomMemberTableAnnotationComposer a) f,
-  ) {
-    final $$RoomMemberTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomMember,
-      getReferencedColumn: (t) => t.roomId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomMemberTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomMember,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$RoomTableTableManager
@@ -3618,12 +3916,9 @@ class $$RoomTableTableManager
           $$RoomTableAnnotationComposer,
           $$RoomTableCreateCompanionBuilder,
           $$RoomTableUpdateCompanionBuilder,
-          (RoomData, $$RoomTableReferences),
+          (RoomData, BaseReferences<_$ChatDatabase, $RoomTable, RoomData>),
           RoomData,
-          PrefetchHooks Function({
-            bool roomEventMessageRefs,
-            bool roomMemberRefs,
-          })
+          PrefetchHooks Function()
         > {
   $$RoomTableTableManager(_$ChatDatabase db, $RoomTable table)
     : super(
@@ -3669,66 +3964,9 @@ class $$RoomTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) =>
-                    (e.readTable(table), $$RoomTableReferences(db, table, e)),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback:
-              ({roomEventMessageRefs = false, roomMemberRefs = false}) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (roomEventMessageRefs) db.roomEventMessage,
-                    if (roomMemberRefs) db.roomMember,
-                  ],
-                  addJoins: null,
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (roomEventMessageRefs)
-                        await $_getPrefetchedData<
-                          RoomData,
-                          $RoomTable,
-                          RoomEventMessageData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$RoomTableReferences
-                              ._roomEventMessageRefsTable(db),
-                          managerFromTypedResult: (p0) => $$RoomTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).roomEventMessageRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.roomId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (roomMemberRefs)
-                        await $_getPrefetchedData<
-                          RoomData,
-                          $RoomTable,
-                          RoomMemberData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$RoomTableReferences
-                              ._roomMemberRefsTable(db),
-                          managerFromTypedResult: (p0) => $$RoomTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).roomMemberRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.roomId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -3743,9 +3981,9 @@ typedef $$RoomTableProcessedTableManager =
       $$RoomTableAnnotationComposer,
       $$RoomTableCreateCompanionBuilder,
       $$RoomTableUpdateCompanionBuilder,
-      (RoomData, $$RoomTableReferences),
+      (RoomData, BaseReferences<_$ChatDatabase, $RoomTable, RoomData>),
       RoomData,
-      PrefetchHooks Function({bool roomEventMessageRefs, bool roomMemberRefs})
+      PrefetchHooks Function()
     >;
 typedef $$UserTableCreateCompanionBuilder =
     UserCompanion Function({
@@ -3771,96 +4009,6 @@ typedef $$UserTableUpdateCompanionBuilder =
       Value<DateTime?> dateUpdate,
       Value<int> rowid,
     });
-
-final class $$UserTableReferences
-    extends BaseReferences<_$ChatDatabase, $UserTable, UserData> {
-  $$UserTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static MultiTypedResultKey<$RoomEventMessageTable, List<RoomEventMessageData>>
-  _roomEventMessageRefsTable(_$ChatDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.roomEventMessage,
-        aliasName: $_aliasNameGenerator(db.user.id, db.roomEventMessage.userId),
-      );
-
-  $$RoomEventMessageTableProcessedTableManager get roomEventMessageRefs {
-    final manager = $$RoomEventMessageTableTableManager(
-      $_db,
-      $_db.roomEventMessage,
-    ).filter((f) => f.userId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _roomEventMessageRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $RoomEventMessageReactionTable,
-    List<RoomEventMessageReactionData>
-  >
-  _roomEventMessageReactionRefsTable(_$ChatDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.roomEventMessageReaction,
-        aliasName: $_aliasNameGenerator(
-          db.user.id,
-          db.roomEventMessageReaction.userId,
-        ),
-      );
-
-  $$RoomEventMessageReactionTableProcessedTableManager
-  get roomEventMessageReactionRefs {
-    final manager = $$RoomEventMessageReactionTableTableManager(
-      $_db,
-      $_db.roomEventMessageReaction,
-    ).filter((f) => f.userId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(
-      _roomEventMessageReactionRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$RoomMemberTable, List<RoomMemberData>>
-  _roomMemberRefsTable(_$ChatDatabase db) => MultiTypedResultKey.fromTable(
-    db.roomMember,
-    aliasName: $_aliasNameGenerator(db.user.id, db.roomMember.userId),
-  );
-
-  $$RoomMemberTableProcessedTableManager get roomMemberRefs {
-    final manager = $$RoomMemberTableTableManager(
-      $_db,
-      $_db.roomMember,
-    ).filter((f) => f.userId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_roomMemberRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<$UserPushTable, List<UserPushData>>
-  _userPushRefsTable(_$ChatDatabase db) => MultiTypedResultKey.fromTable(
-    db.userPush,
-    aliasName: $_aliasNameGenerator(db.user.id, db.userPush.userId),
-  );
-
-  $$UserPushTableProcessedTableManager get userPushRefs {
-    final manager = $$UserPushTableTableManager(
-      $_db,
-      $_db.userPush,
-    ).filter((f) => f.userId.id.sqlEquals($_itemColumn<String>('id')!));
-
-    final cache = $_typedResult.readTableOrNull(_userPushRefsTable($_db));
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
 
 class $$UserTableFilterComposer extends Composer<_$ChatDatabase, $UserTable> {
   $$UserTableFilterComposer({
@@ -3909,108 +4057,6 @@ class $$UserTableFilterComposer extends Composer<_$ChatDatabase, $UserTable> {
     column: $table.dateUpdate,
     builder: (column) => ColumnFilters(column),
   );
-
-  Expression<bool> roomEventMessageRefs(
-    Expression<bool> Function($$RoomEventMessageTableFilterComposer f) f,
-  ) {
-    final $$RoomEventMessageTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableFilterComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> roomEventMessageReactionRefs(
-    Expression<bool> Function($$RoomEventMessageReactionTableFilterComposer f)
-    f,
-  ) {
-    final $$RoomEventMessageReactionTableFilterComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageReaction,
-          getReferencedColumn: (t) => t.userId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageReactionTableFilterComposer(
-                $db: $db,
-                $table: $db.roomEventMessageReaction,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
-  Expression<bool> roomMemberRefs(
-    Expression<bool> Function($$RoomMemberTableFilterComposer f) f,
-  ) {
-    final $$RoomMemberTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomMember,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomMemberTableFilterComposer(
-            $db: $db,
-            $table: $db.roomMember,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<bool> userPushRefs(
-    Expression<bool> Function($$UserPushTableFilterComposer f) f,
-  ) {
-    final $$UserPushTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.userPush,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserPushTableFilterComposer(
-            $db: $db,
-            $table: $db.userPush,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$UserTableOrderingComposer extends Composer<_$ChatDatabase, $UserTable> {
@@ -4100,108 +4146,6 @@ class $$UserTableAnnotationComposer
     column: $table.dateUpdate,
     builder: (column) => column,
   );
-
-  Expression<T> roomEventMessageRefs<T extends Object>(
-    Expression<T> Function($$RoomEventMessageTableAnnotationComposer a) f,
-  ) {
-    final $$RoomEventMessageTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> roomEventMessageReactionRefs<T extends Object>(
-    Expression<T> Function($$RoomEventMessageReactionTableAnnotationComposer a)
-    f,
-  ) {
-    final $$RoomEventMessageReactionTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageReaction,
-          getReferencedColumn: (t) => t.userId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageReactionTableAnnotationComposer(
-                $db: $db,
-                $table: $db.roomEventMessageReaction,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
-  Expression<T> roomMemberRefs<T extends Object>(
-    Expression<T> Function($$RoomMemberTableAnnotationComposer a) f,
-  ) {
-    final $$RoomMemberTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.roomMember,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomMemberTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomMember,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
-
-  Expression<T> userPushRefs<T extends Object>(
-    Expression<T> Function($$UserPushTableAnnotationComposer a) f,
-  ) {
-    final $$UserPushTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.id,
-      referencedTable: $db.userPush,
-      getReferencedColumn: (t) => t.userId,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserPushTableAnnotationComposer(
-            $db: $db,
-            $table: $db.userPush,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return f(composer);
-  }
 }
 
 class $$UserTableTableManager
@@ -4215,14 +4159,9 @@ class $$UserTableTableManager
           $$UserTableAnnotationComposer,
           $$UserTableCreateCompanionBuilder,
           $$UserTableUpdateCompanionBuilder,
-          (UserData, $$UserTableReferences),
+          (UserData, BaseReferences<_$ChatDatabase, $UserTable, UserData>),
           UserData,
-          PrefetchHooks Function({
-            bool roomEventMessageRefs,
-            bool roomEventMessageReactionRefs,
-            bool roomMemberRefs,
-            bool userPushRefs,
-          })
+          PrefetchHooks Function()
         > {
   $$UserTableTableManager(_$ChatDatabase db, $UserTable table)
     : super(
@@ -4280,111 +4219,9 @@ class $$UserTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) =>
-                    (e.readTable(table), $$UserTableReferences(db, table, e)),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback:
-              ({
-                roomEventMessageRefs = false,
-                roomEventMessageReactionRefs = false,
-                roomMemberRefs = false,
-                userPushRefs = false,
-              }) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (roomEventMessageRefs) db.roomEventMessage,
-                    if (roomEventMessageReactionRefs)
-                      db.roomEventMessageReaction,
-                    if (roomMemberRefs) db.roomMember,
-                    if (userPushRefs) db.userPush,
-                  ],
-                  addJoins: null,
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (roomEventMessageRefs)
-                        await $_getPrefetchedData<
-                          UserData,
-                          $UserTable,
-                          RoomEventMessageData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$UserTableReferences
-                              ._roomEventMessageRefsTable(db),
-                          managerFromTypedResult: (p0) => $$UserTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).roomEventMessageRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.userId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (roomEventMessageReactionRefs)
-                        await $_getPrefetchedData<
-                          UserData,
-                          $UserTable,
-                          RoomEventMessageReactionData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$UserTableReferences
-                              ._roomEventMessageReactionRefsTable(db),
-                          managerFromTypedResult: (p0) => $$UserTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).roomEventMessageReactionRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.userId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (roomMemberRefs)
-                        await $_getPrefetchedData<
-                          UserData,
-                          $UserTable,
-                          RoomMemberData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$UserTableReferences
-                              ._roomMemberRefsTable(db),
-                          managerFromTypedResult: (p0) => $$UserTableReferences(
-                            db,
-                            table,
-                            p0,
-                          ).roomMemberRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.userId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (userPushRefs)
-                        await $_getPrefetchedData<
-                          UserData,
-                          $UserTable,
-                          UserPushData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$UserTableReferences
-                              ._userPushRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$UserTableReferences(db, table, p0).userPushRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.userId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -4399,14 +4236,9 @@ typedef $$UserTableProcessedTableManager =
       $$UserTableAnnotationComposer,
       $$UserTableCreateCompanionBuilder,
       $$UserTableUpdateCompanionBuilder,
-      (UserData, $$UserTableReferences),
+      (UserData, BaseReferences<_$ChatDatabase, $UserTable, UserData>),
       UserData,
-      PrefetchHooks Function({
-        bool roomEventMessageRefs,
-        bool roomEventMessageReactionRefs,
-        bool roomMemberRefs,
-        bool userPushRefs,
-      })
+      PrefetchHooks Function()
     >;
 typedef $$RoomEventMessageTableCreateCompanionBuilder =
     RoomEventMessageCompanion Function({
@@ -4417,6 +4249,7 @@ typedef $$RoomEventMessageTableCreateCompanionBuilder =
       required int version,
       required DateTime dateCreate,
       required DateTime dateEdit,
+      Value<String?> parentMessageId,
       Value<int> rowid,
     });
 typedef $$RoomEventMessageTableUpdateCompanionBuilder =
@@ -4428,120 +4261,9 @@ typedef $$RoomEventMessageTableUpdateCompanionBuilder =
       Value<int> version,
       Value<DateTime> dateCreate,
       Value<DateTime> dateEdit,
+      Value<String?> parentMessageId,
       Value<int> rowid,
     });
-
-final class $$RoomEventMessageTableReferences
-    extends
-        BaseReferences<
-          _$ChatDatabase,
-          $RoomEventMessageTable,
-          RoomEventMessageData
-        > {
-  $$RoomEventMessageTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $RoomTable _roomIdTable(_$ChatDatabase db) => db.room.createAlias(
-    $_aliasNameGenerator(db.roomEventMessage.roomId, db.room.id),
-  );
-
-  $$RoomTableProcessedTableManager get roomId {
-    final $_column = $_itemColumn<String>('room_id')!;
-
-    final manager = $$RoomTableTableManager(
-      $_db,
-      $_db.room,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_roomIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $UserTable _userIdTable(_$ChatDatabase db) => db.user.createAlias(
-    $_aliasNameGenerator(db.roomEventMessage.userId, db.user.id),
-  );
-
-  $$UserTableProcessedTableManager get userId {
-    final $_column = $_itemColumn<String>('user_id')!;
-
-    final manager = $$UserTableTableManager(
-      $_db,
-      $_db.user,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $RoomEventMessageAttachmentTable,
-    List<RoomEventMessageAttachmentData>
-  >
-  _roomEventMessageAttachmentRefsTable(_$ChatDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.roomEventMessageAttachment,
-        aliasName: $_aliasNameGenerator(
-          db.roomEventMessage.id,
-          db.roomEventMessageAttachment.roomEventMessageId,
-        ),
-      );
-
-  $$RoomEventMessageAttachmentTableProcessedTableManager
-  get roomEventMessageAttachmentRefs {
-    final manager =
-        $$RoomEventMessageAttachmentTableTableManager(
-          $_db,
-          $_db.roomEventMessageAttachment,
-        ).filter(
-          (f) => f.roomEventMessageId.id.sqlEquals($_itemColumn<String>('id')!),
-        );
-
-    final cache = $_typedResult.readTableOrNull(
-      _roomEventMessageAttachmentRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-
-  static MultiTypedResultKey<
-    $RoomEventMessageReactionTable,
-    List<RoomEventMessageReactionData>
-  >
-  _roomEventMessageReactionRefsTable(_$ChatDatabase db) =>
-      MultiTypedResultKey.fromTable(
-        db.roomEventMessageReaction,
-        aliasName: $_aliasNameGenerator(
-          db.roomEventMessage.id,
-          db.roomEventMessageReaction.roomEventMessageId,
-        ),
-      );
-
-  $$RoomEventMessageReactionTableProcessedTableManager
-  get roomEventMessageReactionRefs {
-    final manager =
-        $$RoomEventMessageReactionTableTableManager(
-          $_db,
-          $_db.roomEventMessageReaction,
-        ).filter(
-          (f) => f.roomEventMessageId.id.sqlEquals($_itemColumn<String>('id')!),
-        );
-
-    final cache = $_typedResult.readTableOrNull(
-      _roomEventMessageReactionRefsTable($_db),
-    );
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: cache),
-    );
-  }
-}
 
 class $$RoomEventMessageTableFilterComposer
     extends Composer<_$ChatDatabase, $RoomEventMessageTable> {
@@ -4554,6 +4276,16 @@ class $$RoomEventMessageTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -4577,105 +4309,10 @@ class $$RoomEventMessageTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
-  $$RoomTableFilterComposer get roomId {
-    final $$RoomTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableFilterComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableFilterComposer get userId {
-    final $$UserTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableFilterComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<bool> roomEventMessageAttachmentRefs(
-    Expression<bool> Function($$RoomEventMessageAttachmentTableFilterComposer f)
-    f,
-  ) {
-    final $$RoomEventMessageAttachmentTableFilterComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageAttachment,
-          getReferencedColumn: (t) => t.roomEventMessageId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageAttachmentTableFilterComposer(
-                $db: $db,
-                $table: $db.roomEventMessageAttachment,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
-  Expression<bool> roomEventMessageReactionRefs(
-    Expression<bool> Function($$RoomEventMessageReactionTableFilterComposer f)
-    f,
-  ) {
-    final $$RoomEventMessageReactionTableFilterComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageReaction,
-          getReferencedColumn: (t) => t.roomEventMessageId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageReactionTableFilterComposer(
-                $db: $db,
-                $table: $db.roomEventMessageReaction,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
+  ColumnFilters<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => ColumnFilters(column),
+  );
 }
 
 class $$RoomEventMessageTableOrderingComposer
@@ -4689,6 +4326,16 @@ class $$RoomEventMessageTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -4712,51 +4359,10 @@ class $$RoomEventMessageTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
-  $$RoomTableOrderingComposer get roomId {
-    final $$RoomTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableOrderingComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableOrderingComposer get userId {
-    final $$UserTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableOrderingComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
+  ColumnOrderings<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => ColumnOrderings(column),
+  );
 }
 
 class $$RoomEventMessageTableAnnotationComposer
@@ -4770,6 +4376,12 @@ class $$RoomEventMessageTableAnnotationComposer
   });
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
+
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
 
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
@@ -4785,107 +4397,10 @@ class $$RoomEventMessageTableAnnotationComposer
   GeneratedColumn<DateTime> get dateEdit =>
       $composableBuilder(column: $table.dateEdit, builder: (column) => column);
 
-  $$RoomTableAnnotationComposer get roomId {
-    final $$RoomTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableAnnotationComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableAnnotationComposer get userId {
-    final $$UserTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableAnnotationComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  Expression<T> roomEventMessageAttachmentRefs<T extends Object>(
-    Expression<T> Function(
-      $$RoomEventMessageAttachmentTableAnnotationComposer a,
-    )
-    f,
-  ) {
-    final $$RoomEventMessageAttachmentTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageAttachment,
-          getReferencedColumn: (t) => t.roomEventMessageId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageAttachmentTableAnnotationComposer(
-                $db: $db,
-                $table: $db.roomEventMessageAttachment,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
-
-  Expression<T> roomEventMessageReactionRefs<T extends Object>(
-    Expression<T> Function($$RoomEventMessageReactionTableAnnotationComposer a)
-    f,
-  ) {
-    final $$RoomEventMessageReactionTableAnnotationComposer composer =
-        $composerBuilder(
-          composer: this,
-          getCurrentColumn: (t) => t.id,
-          referencedTable: $db.roomEventMessageReaction,
-          getReferencedColumn: (t) => t.roomEventMessageId,
-          builder:
-              (
-                joinBuilder, {
-                $addJoinBuilderToRootComposer,
-                $removeJoinBuilderFromRootComposer,
-              }) => $$RoomEventMessageReactionTableAnnotationComposer(
-                $db: $db,
-                $table: $db.roomEventMessageReaction,
-                $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-                joinBuilder: joinBuilder,
-                $removeJoinBuilderFromRootComposer:
-                    $removeJoinBuilderFromRootComposer,
-              ),
-        );
-    return f(composer);
-  }
+  GeneratedColumn<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => column,
+  );
 }
 
 class $$RoomEventMessageTableTableManager
@@ -4899,14 +4414,16 @@ class $$RoomEventMessageTableTableManager
           $$RoomEventMessageTableAnnotationComposer,
           $$RoomEventMessageTableCreateCompanionBuilder,
           $$RoomEventMessageTableUpdateCompanionBuilder,
-          (RoomEventMessageData, $$RoomEventMessageTableReferences),
+          (
+            RoomEventMessageData,
+            BaseReferences<
+              _$ChatDatabase,
+              $RoomEventMessageTable,
+              RoomEventMessageData
+            >,
+          ),
           RoomEventMessageData,
-          PrefetchHooks Function({
-            bool roomId,
-            bool userId,
-            bool roomEventMessageAttachmentRefs,
-            bool roomEventMessageReactionRefs,
-          })
+          PrefetchHooks Function()
         > {
   $$RoomEventMessageTableTableManager(
     _$ChatDatabase db,
@@ -4930,6 +4447,7 @@ class $$RoomEventMessageTableTableManager
                 Value<int> version = const Value.absent(),
                 Value<DateTime> dateCreate = const Value.absent(),
                 Value<DateTime> dateEdit = const Value.absent(),
+                Value<String?> parentMessageId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RoomEventMessageCompanion(
                 id: id,
@@ -4939,6 +4457,7 @@ class $$RoomEventMessageTableTableManager
                 version: version,
                 dateCreate: dateCreate,
                 dateEdit: dateEdit,
+                parentMessageId: parentMessageId,
                 rowid: rowid,
               ),
           createCompanionCallback:
@@ -4950,6 +4469,7 @@ class $$RoomEventMessageTableTableManager
                 required int version,
                 required DateTime dateCreate,
                 required DateTime dateEdit,
+                Value<String?> parentMessageId = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
               }) => RoomEventMessageCompanion.insert(
                 id: id,
@@ -4959,128 +4479,13 @@ class $$RoomEventMessageTableTableManager
                 version: version,
                 dateCreate: dateCreate,
                 dateEdit: dateEdit,
+                parentMessageId: parentMessageId,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$RoomEventMessageTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback:
-              ({
-                roomId = false,
-                userId = false,
-                roomEventMessageAttachmentRefs = false,
-                roomEventMessageReactionRefs = false,
-              }) {
-                return PrefetchHooks(
-                  db: db,
-                  explicitlyWatchedTables: [
-                    if (roomEventMessageAttachmentRefs)
-                      db.roomEventMessageAttachment,
-                    if (roomEventMessageReactionRefs)
-                      db.roomEventMessageReaction,
-                  ],
-                  addJoins:
-                      <
-                        T extends TableManagerState<
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic,
-                          dynamic
-                        >
-                      >(state) {
-                        if (roomId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.roomId,
-                                    referencedTable:
-                                        $$RoomEventMessageTableReferences
-                                            ._roomIdTable(db),
-                                    referencedColumn:
-                                        $$RoomEventMessageTableReferences
-                                            ._roomIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-                        if (userId) {
-                          state =
-                              state.withJoin(
-                                    currentTable: table,
-                                    currentColumn: table.userId,
-                                    referencedTable:
-                                        $$RoomEventMessageTableReferences
-                                            ._userIdTable(db),
-                                    referencedColumn:
-                                        $$RoomEventMessageTableReferences
-                                            ._userIdTable(db)
-                                            .id,
-                                  )
-                                  as T;
-                        }
-
-                        return state;
-                      },
-                  getPrefetchedDataCallback: (items) async {
-                    return [
-                      if (roomEventMessageAttachmentRefs)
-                        await $_getPrefetchedData<
-                          RoomEventMessageData,
-                          $RoomEventMessageTable,
-                          RoomEventMessageAttachmentData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$RoomEventMessageTableReferences
-                              ._roomEventMessageAttachmentRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$RoomEventMessageTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).roomEventMessageAttachmentRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.roomEventMessageId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                      if (roomEventMessageReactionRefs)
-                        await $_getPrefetchedData<
-                          RoomEventMessageData,
-                          $RoomEventMessageTable,
-                          RoomEventMessageReactionData
-                        >(
-                          currentTable: table,
-                          referencedTable: $$RoomEventMessageTableReferences
-                              ._roomEventMessageReactionRefsTable(db),
-                          managerFromTypedResult: (p0) =>
-                              $$RoomEventMessageTableReferences(
-                                db,
-                                table,
-                                p0,
-                              ).roomEventMessageReactionRefs,
-                          referencedItemsForCurrentItem:
-                              (item, referencedItems) => referencedItems.where(
-                                (e) => e.roomEventMessageId == item.id,
-                              ),
-                          typedResults: items,
-                        ),
-                    ];
-                  },
-                );
-              },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -5095,14 +4500,16 @@ typedef $$RoomEventMessageTableProcessedTableManager =
       $$RoomEventMessageTableAnnotationComposer,
       $$RoomEventMessageTableCreateCompanionBuilder,
       $$RoomEventMessageTableUpdateCompanionBuilder,
-      (RoomEventMessageData, $$RoomEventMessageTableReferences),
+      (
+        RoomEventMessageData,
+        BaseReferences<
+          _$ChatDatabase,
+          $RoomEventMessageTable,
+          RoomEventMessageData
+        >,
+      ),
       RoomEventMessageData,
-      PrefetchHooks Function({
-        bool roomId,
-        bool userId,
-        bool roomEventMessageAttachmentRefs,
-        bool roomEventMessageReactionRefs,
-      })
+      PrefetchHooks Function()
     >;
 typedef $$RoomEventMessageAttachmentTableCreateCompanionBuilder =
     RoomEventMessageAttachmentCompanion Function({
@@ -5123,42 +4530,6 @@ typedef $$RoomEventMessageAttachmentTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$RoomEventMessageAttachmentTableReferences
-    extends
-        BaseReferences<
-          _$ChatDatabase,
-          $RoomEventMessageAttachmentTable,
-          RoomEventMessageAttachmentData
-        > {
-  $$RoomEventMessageAttachmentTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $RoomEventMessageTable _roomEventMessageIdTable(_$ChatDatabase db) =>
-      db.roomEventMessage.createAlias(
-        $_aliasNameGenerator(
-          db.roomEventMessageAttachment.roomEventMessageId,
-          db.roomEventMessage.id,
-        ),
-      );
-
-  $$RoomEventMessageTableProcessedTableManager get roomEventMessageId {
-    final $_column = $_itemColumn<String>('room_event_message_id')!;
-
-    final manager = $$RoomEventMessageTableTableManager(
-      $_db,
-      $_db.roomEventMessage,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_roomEventMessageIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$RoomEventMessageAttachmentTableFilterComposer
     extends Composer<_$ChatDatabase, $RoomEventMessageAttachmentTable> {
   $$RoomEventMessageAttachmentTableFilterComposer({
@@ -5170,6 +4541,11 @@ class $$RoomEventMessageAttachmentTableFilterComposer
   });
   ColumnFilters<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -5187,29 +4563,6 @@ class $$RoomEventMessageAttachmentTableFilterComposer
     column: $table.dateCreate,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$RoomEventMessageTableFilterComposer get roomEventMessageId {
-    final $$RoomEventMessageTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableFilterComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageAttachmentTableOrderingComposer
@@ -5223,6 +4576,11 @@ class $$RoomEventMessageAttachmentTableOrderingComposer
   });
   ColumnOrderings<String> get id => $composableBuilder(
     column: $table.id,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -5240,29 +4598,6 @@ class $$RoomEventMessageAttachmentTableOrderingComposer
     column: $table.dateCreate,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$RoomEventMessageTableOrderingComposer get roomEventMessageId {
-    final $$RoomEventMessageTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableOrderingComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageAttachmentTableAnnotationComposer
@@ -5277,6 +4612,11 @@ class $$RoomEventMessageAttachmentTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
+    builder: (column) => column,
+  );
+
   GeneratedColumn<String> get chatAttachmentId => $composableBuilder(
     column: $table.chatAttachmentId,
     builder: (column) => column,
@@ -5289,29 +4629,6 @@ class $$RoomEventMessageAttachmentTableAnnotationComposer
     column: $table.dateCreate,
     builder: (column) => column,
   );
-
-  $$RoomEventMessageTableAnnotationComposer get roomEventMessageId {
-    final $$RoomEventMessageTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageAttachmentTableTableManager
@@ -5327,10 +4644,14 @@ class $$RoomEventMessageAttachmentTableTableManager
           $$RoomEventMessageAttachmentTableUpdateCompanionBuilder,
           (
             RoomEventMessageAttachmentData,
-            $$RoomEventMessageAttachmentTableReferences,
+            BaseReferences<
+              _$ChatDatabase,
+              $RoomEventMessageAttachmentTable,
+              RoomEventMessageAttachmentData
+            >,
           ),
           RoomEventMessageAttachmentData,
-          PrefetchHooks Function({bool roomEventMessageId})
+          PrefetchHooks Function()
         > {
   $$RoomEventMessageAttachmentTableTableManager(
     _$ChatDatabase db,
@@ -5387,56 +4708,9 @@ class $$RoomEventMessageAttachmentTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$RoomEventMessageAttachmentTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({roomEventMessageId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (roomEventMessageId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.roomEventMessageId,
-                                referencedTable:
-                                    $$RoomEventMessageAttachmentTableReferences
-                                        ._roomEventMessageIdTable(db),
-                                referencedColumn:
-                                    $$RoomEventMessageAttachmentTableReferences
-                                        ._roomEventMessageIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -5453,10 +4727,14 @@ typedef $$RoomEventMessageAttachmentTableProcessedTableManager =
       $$RoomEventMessageAttachmentTableUpdateCompanionBuilder,
       (
         RoomEventMessageAttachmentData,
-        $$RoomEventMessageAttachmentTableReferences,
+        BaseReferences<
+          _$ChatDatabase,
+          $RoomEventMessageAttachmentTable,
+          RoomEventMessageAttachmentData
+        >,
       ),
       RoomEventMessageAttachmentData,
-      PrefetchHooks Function({bool roomEventMessageId})
+      PrefetchHooks Function()
     >;
 typedef $$RoomEventMessageReactionTableCreateCompanionBuilder =
     RoomEventMessageReactionCompanion Function({
@@ -5477,60 +4755,6 @@ typedef $$RoomEventMessageReactionTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$RoomEventMessageReactionTableReferences
-    extends
-        BaseReferences<
-          _$ChatDatabase,
-          $RoomEventMessageReactionTable,
-          RoomEventMessageReactionData
-        > {
-  $$RoomEventMessageReactionTableReferences(
-    super.$_db,
-    super.$_table,
-    super.$_typedResult,
-  );
-
-  static $RoomEventMessageTable _roomEventMessageIdTable(_$ChatDatabase db) =>
-      db.roomEventMessage.createAlias(
-        $_aliasNameGenerator(
-          db.roomEventMessageReaction.roomEventMessageId,
-          db.roomEventMessage.id,
-        ),
-      );
-
-  $$RoomEventMessageTableProcessedTableManager get roomEventMessageId {
-    final $_column = $_itemColumn<String>('room_event_message_id')!;
-
-    final manager = $$RoomEventMessageTableTableManager(
-      $_db,
-      $_db.roomEventMessage,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_roomEventMessageIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $UserTable _userIdTable(_$ChatDatabase db) => db.user.createAlias(
-    $_aliasNameGenerator(db.roomEventMessageReaction.userId, db.user.id),
-  );
-
-  $$UserTableProcessedTableManager get userId {
-    final $_column = $_itemColumn<String>('user_id')!;
-
-    final manager = $$UserTableTableManager(
-      $_db,
-      $_db.user,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$RoomEventMessageReactionTableFilterComposer
     extends Composer<_$ChatDatabase, $RoomEventMessageReactionTable> {
   $$RoomEventMessageReactionTableFilterComposer({
@@ -5545,6 +4769,16 @@ class $$RoomEventMessageReactionTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get content => $composableBuilder(
     column: $table.content,
     builder: (column) => ColumnFilters(column),
@@ -5554,52 +4788,6 @@ class $$RoomEventMessageReactionTableFilterComposer
     column: $table.dateCreate,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$RoomEventMessageTableFilterComposer get roomEventMessageId {
-    final $$RoomEventMessageTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableFilterComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableFilterComposer get userId {
-    final $$UserTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableFilterComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageReactionTableOrderingComposer
@@ -5616,6 +4804,16 @@ class $$RoomEventMessageReactionTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get content => $composableBuilder(
     column: $table.content,
     builder: (column) => ColumnOrderings(column),
@@ -5625,52 +4823,6 @@ class $$RoomEventMessageReactionTableOrderingComposer
     column: $table.dateCreate,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$RoomEventMessageTableOrderingComposer get roomEventMessageId {
-    final $$RoomEventMessageTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableOrderingComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableOrderingComposer get userId {
-    final $$UserTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableOrderingComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageReactionTableAnnotationComposer
@@ -5685,6 +4837,14 @@ class $$RoomEventMessageReactionTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<String> get roomEventMessageId => $composableBuilder(
+    column: $table.roomEventMessageId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
   GeneratedColumn<String> get content =>
       $composableBuilder(column: $table.content, builder: (column) => column);
 
@@ -5692,52 +4852,6 @@ class $$RoomEventMessageReactionTableAnnotationComposer
     column: $table.dateCreate,
     builder: (column) => column,
   );
-
-  $$RoomEventMessageTableAnnotationComposer get roomEventMessageId {
-    final $$RoomEventMessageTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomEventMessageId,
-      referencedTable: $db.roomEventMessage,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomEventMessageTableAnnotationComposer(
-            $db: $db,
-            $table: $db.roomEventMessage,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableAnnotationComposer get userId {
-    final $$UserTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableAnnotationComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomEventMessageReactionTableTableManager
@@ -5753,10 +4867,14 @@ class $$RoomEventMessageReactionTableTableManager
           $$RoomEventMessageReactionTableUpdateCompanionBuilder,
           (
             RoomEventMessageReactionData,
-            $$RoomEventMessageReactionTableReferences,
+            BaseReferences<
+              _$ChatDatabase,
+              $RoomEventMessageReactionTable,
+              RoomEventMessageReactionData
+            >,
           ),
           RoomEventMessageReactionData,
-          PrefetchHooks Function({bool roomEventMessageId, bool userId})
+          PrefetchHooks Function()
         > {
   $$RoomEventMessageReactionTableTableManager(
     _$ChatDatabase db,
@@ -5813,71 +4931,9 @@ class $$RoomEventMessageReactionTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$RoomEventMessageReactionTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({roomEventMessageId = false, userId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (roomEventMessageId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.roomEventMessageId,
-                                referencedTable:
-                                    $$RoomEventMessageReactionTableReferences
-                                        ._roomEventMessageIdTable(db),
-                                referencedColumn:
-                                    $$RoomEventMessageReactionTableReferences
-                                        ._roomEventMessageIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
-                    if (userId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.userId,
-                                referencedTable:
-                                    $$RoomEventMessageReactionTableReferences
-                                        ._userIdTable(db),
-                                referencedColumn:
-                                    $$RoomEventMessageReactionTableReferences
-                                        ._userIdTable(db)
-                                        .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -5892,9 +4948,16 @@ typedef $$RoomEventMessageReactionTableProcessedTableManager =
       $$RoomEventMessageReactionTableAnnotationComposer,
       $$RoomEventMessageReactionTableCreateCompanionBuilder,
       $$RoomEventMessageReactionTableUpdateCompanionBuilder,
-      (RoomEventMessageReactionData, $$RoomEventMessageReactionTableReferences),
+      (
+        RoomEventMessageReactionData,
+        BaseReferences<
+          _$ChatDatabase,
+          $RoomEventMessageReactionTable,
+          RoomEventMessageReactionData
+        >,
+      ),
       RoomEventMessageReactionData,
-      PrefetchHooks Function({bool roomEventMessageId, bool userId})
+      PrefetchHooks Function()
     >;
 typedef $$RoomEventSystemTableCreateCompanionBuilder =
     RoomEventSystemCompanion Function({
@@ -6114,7 +5177,6 @@ typedef $$RoomMemberTableCreateCompanionBuilder =
       required String userId,
       required MemberStatus memberStatus,
       required int permission,
-      Value<DateTime?> lastReadMarker,
       required DateTime dateCreate,
       Value<DateTime?> dateUpdate,
       Value<int> rowid,
@@ -6125,52 +5187,10 @@ typedef $$RoomMemberTableUpdateCompanionBuilder =
       Value<String> userId,
       Value<MemberStatus> memberStatus,
       Value<int> permission,
-      Value<DateTime?> lastReadMarker,
       Value<DateTime> dateCreate,
       Value<DateTime?> dateUpdate,
       Value<int> rowid,
     });
-
-final class $$RoomMemberTableReferences
-    extends BaseReferences<_$ChatDatabase, $RoomMemberTable, RoomMemberData> {
-  $$RoomMemberTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static $RoomTable _roomIdTable(_$ChatDatabase db) => db.room.createAlias(
-    $_aliasNameGenerator(db.roomMember.roomId, db.room.id),
-  );
-
-  $$RoomTableProcessedTableManager get roomId {
-    final $_column = $_itemColumn<String>('room_id')!;
-
-    final manager = $$RoomTableTableManager(
-      $_db,
-      $_db.room,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_roomIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-
-  static $UserTable _userIdTable(_$ChatDatabase db) => db.user.createAlias(
-    $_aliasNameGenerator(db.roomMember.userId, db.user.id),
-  );
-
-  $$UserTableProcessedTableManager get userId {
-    final $_column = $_itemColumn<String>('user_id')!;
-
-    final manager = $$UserTableTableManager(
-      $_db,
-      $_db.user,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
 
 class $$RoomMemberTableFilterComposer
     extends Composer<_$ChatDatabase, $RoomMemberTable> {
@@ -6181,6 +5201,16 @@ class $$RoomMemberTableFilterComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnFilters<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnWithTypeConverterFilters<MemberStatus, MemberStatus, int>
   get memberStatus => $composableBuilder(
     column: $table.memberStatus,
@@ -6189,11 +5219,6 @@ class $$RoomMemberTableFilterComposer
 
   ColumnFilters<int> get permission => $composableBuilder(
     column: $table.permission,
-    builder: (column) => ColumnFilters(column),
-  );
-
-  ColumnFilters<DateTime> get lastReadMarker => $composableBuilder(
-    column: $table.lastReadMarker,
     builder: (column) => ColumnFilters(column),
   );
 
@@ -6206,52 +5231,6 @@ class $$RoomMemberTableFilterComposer
     column: $table.dateUpdate,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$RoomTableFilterComposer get roomId {
-    final $$RoomTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableFilterComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableFilterComposer get userId {
-    final $$UserTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableFilterComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomMemberTableOrderingComposer
@@ -6263,6 +5242,16 @@ class $$RoomMemberTableOrderingComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  ColumnOrderings<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<int> get memberStatus => $composableBuilder(
     column: $table.memberStatus,
     builder: (column) => ColumnOrderings(column),
@@ -6270,11 +5259,6 @@ class $$RoomMemberTableOrderingComposer
 
   ColumnOrderings<int> get permission => $composableBuilder(
     column: $table.permission,
-    builder: (column) => ColumnOrderings(column),
-  );
-
-  ColumnOrderings<DateTime> get lastReadMarker => $composableBuilder(
-    column: $table.lastReadMarker,
     builder: (column) => ColumnOrderings(column),
   );
 
@@ -6287,52 +5271,6 @@ class $$RoomMemberTableOrderingComposer
     column: $table.dateUpdate,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$RoomTableOrderingComposer get roomId {
-    final $$RoomTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableOrderingComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableOrderingComposer get userId {
-    final $$UserTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableOrderingComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomMemberTableAnnotationComposer
@@ -6344,6 +5282,12 @@ class $$RoomMemberTableAnnotationComposer
     super.$addJoinBuilderToRootComposer,
     super.$removeJoinBuilderFromRootComposer,
   });
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
   GeneratedColumnWithTypeConverter<MemberStatus, int> get memberStatus =>
       $composableBuilder(
         column: $table.memberStatus,
@@ -6352,11 +5296,6 @@ class $$RoomMemberTableAnnotationComposer
 
   GeneratedColumn<int> get permission => $composableBuilder(
     column: $table.permission,
-    builder: (column) => column,
-  );
-
-  GeneratedColumn<DateTime> get lastReadMarker => $composableBuilder(
-    column: $table.lastReadMarker,
     builder: (column) => column,
   );
 
@@ -6369,52 +5308,6 @@ class $$RoomMemberTableAnnotationComposer
     column: $table.dateUpdate,
     builder: (column) => column,
   );
-
-  $$RoomTableAnnotationComposer get roomId {
-    final $$RoomTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.roomId,
-      referencedTable: $db.room,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$RoomTableAnnotationComposer(
-            $db: $db,
-            $table: $db.room,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
-
-  $$UserTableAnnotationComposer get userId {
-    final $$UserTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableAnnotationComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$RoomMemberTableTableManager
@@ -6428,9 +5321,12 @@ class $$RoomMemberTableTableManager
           $$RoomMemberTableAnnotationComposer,
           $$RoomMemberTableCreateCompanionBuilder,
           $$RoomMemberTableUpdateCompanionBuilder,
-          (RoomMemberData, $$RoomMemberTableReferences),
+          (
+            RoomMemberData,
+            BaseReferences<_$ChatDatabase, $RoomMemberTable, RoomMemberData>,
+          ),
           RoomMemberData,
-          PrefetchHooks Function({bool roomId, bool userId})
+          PrefetchHooks Function()
         > {
   $$RoomMemberTableTableManager(_$ChatDatabase db, $RoomMemberTable table)
     : super(
@@ -6449,7 +5345,6 @@ class $$RoomMemberTableTableManager
                 Value<String> userId = const Value.absent(),
                 Value<MemberStatus> memberStatus = const Value.absent(),
                 Value<int> permission = const Value.absent(),
-                Value<DateTime?> lastReadMarker = const Value.absent(),
                 Value<DateTime> dateCreate = const Value.absent(),
                 Value<DateTime?> dateUpdate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6458,7 +5353,6 @@ class $$RoomMemberTableTableManager
                 userId: userId,
                 memberStatus: memberStatus,
                 permission: permission,
-                lastReadMarker: lastReadMarker,
                 dateCreate: dateCreate,
                 dateUpdate: dateUpdate,
                 rowid: rowid,
@@ -6469,7 +5363,6 @@ class $$RoomMemberTableTableManager
                 required String userId,
                 required MemberStatus memberStatus,
                 required int permission,
-                Value<DateTime?> lastReadMarker = const Value.absent(),
                 required DateTime dateCreate,
                 Value<DateTime?> dateUpdate = const Value.absent(),
                 Value<int> rowid = const Value.absent(),
@@ -6478,73 +5371,14 @@ class $$RoomMemberTableTableManager
                 userId: userId,
                 memberStatus: memberStatus,
                 permission: permission,
-                lastReadMarker: lastReadMarker,
                 dateCreate: dateCreate,
                 dateUpdate: dateUpdate,
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$RoomMemberTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({roomId = false, userId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (roomId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.roomId,
-                                referencedTable: $$RoomMemberTableReferences
-                                    ._roomIdTable(db),
-                                referencedColumn: $$RoomMemberTableReferences
-                                    ._roomIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-                    if (userId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.userId,
-                                referencedTable: $$RoomMemberTableReferences
-                                    ._userIdTable(db),
-                                referencedColumn: $$RoomMemberTableReferences
-                                    ._userIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -6559,9 +5393,249 @@ typedef $$RoomMemberTableProcessedTableManager =
       $$RoomMemberTableAnnotationComposer,
       $$RoomMemberTableCreateCompanionBuilder,
       $$RoomMemberTableUpdateCompanionBuilder,
-      (RoomMemberData, $$RoomMemberTableReferences),
+      (
+        RoomMemberData,
+        BaseReferences<_$ChatDatabase, $RoomMemberTable, RoomMemberData>,
+      ),
       RoomMemberData,
-      PrefetchHooks Function({bool roomId, bool userId})
+      PrefetchHooks Function()
+    >;
+typedef $$RoomReadMarkerTableCreateCompanionBuilder =
+    RoomReadMarkerCompanion Function({
+      required String roomId,
+      Value<String?> parentMessageId,
+      required String userId,
+      required DateTime lastReadMarker,
+      required DateTime dateCreate,
+      Value<DateTime?> dateUpdate,
+      Value<int> rowid,
+    });
+typedef $$RoomReadMarkerTableUpdateCompanionBuilder =
+    RoomReadMarkerCompanion Function({
+      Value<String> roomId,
+      Value<String?> parentMessageId,
+      Value<String> userId,
+      Value<DateTime> lastReadMarker,
+      Value<DateTime> dateCreate,
+      Value<DateTime?> dateUpdate,
+      Value<int> rowid,
+    });
+
+class $$RoomReadMarkerTableFilterComposer
+    extends Composer<_$ChatDatabase, $RoomReadMarkerTable> {
+  $$RoomReadMarkerTableFilterComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnFilters<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get lastReadMarker => $composableBuilder(
+    column: $table.lastReadMarker,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dateCreate => $composableBuilder(
+    column: $table.dateCreate,
+    builder: (column) => ColumnFilters(column),
+  );
+
+  ColumnFilters<DateTime> get dateUpdate => $composableBuilder(
+    column: $table.dateUpdate,
+    builder: (column) => ColumnFilters(column),
+  );
+}
+
+class $$RoomReadMarkerTableOrderingComposer
+    extends Composer<_$ChatDatabase, $RoomReadMarkerTable> {
+  $$RoomReadMarkerTableOrderingComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  ColumnOrderings<String> get roomId => $composableBuilder(
+    column: $table.roomId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get lastReadMarker => $composableBuilder(
+    column: $table.lastReadMarker,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dateCreate => $composableBuilder(
+    column: $table.dateCreate,
+    builder: (column) => ColumnOrderings(column),
+  );
+
+  ColumnOrderings<DateTime> get dateUpdate => $composableBuilder(
+    column: $table.dateUpdate,
+    builder: (column) => ColumnOrderings(column),
+  );
+}
+
+class $$RoomReadMarkerTableAnnotationComposer
+    extends Composer<_$ChatDatabase, $RoomReadMarkerTable> {
+  $$RoomReadMarkerTableAnnotationComposer({
+    required super.$db,
+    required super.$table,
+    super.joinBuilder,
+    super.$addJoinBuilderToRootComposer,
+    super.$removeJoinBuilderFromRootComposer,
+  });
+  GeneratedColumn<String> get roomId =>
+      $composableBuilder(column: $table.roomId, builder: (column) => column);
+
+  GeneratedColumn<String> get parentMessageId => $composableBuilder(
+    column: $table.parentMessageId,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
+  GeneratedColumn<DateTime> get lastReadMarker => $composableBuilder(
+    column: $table.lastReadMarker,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get dateCreate => $composableBuilder(
+    column: $table.dateCreate,
+    builder: (column) => column,
+  );
+
+  GeneratedColumn<DateTime> get dateUpdate => $composableBuilder(
+    column: $table.dateUpdate,
+    builder: (column) => column,
+  );
+}
+
+class $$RoomReadMarkerTableTableManager
+    extends
+        RootTableManager<
+          _$ChatDatabase,
+          $RoomReadMarkerTable,
+          RoomReadMarkerData,
+          $$RoomReadMarkerTableFilterComposer,
+          $$RoomReadMarkerTableOrderingComposer,
+          $$RoomReadMarkerTableAnnotationComposer,
+          $$RoomReadMarkerTableCreateCompanionBuilder,
+          $$RoomReadMarkerTableUpdateCompanionBuilder,
+          (
+            RoomReadMarkerData,
+            BaseReferences<
+              _$ChatDatabase,
+              $RoomReadMarkerTable,
+              RoomReadMarkerData
+            >,
+          ),
+          RoomReadMarkerData,
+          PrefetchHooks Function()
+        > {
+  $$RoomReadMarkerTableTableManager(
+    _$ChatDatabase db,
+    $RoomReadMarkerTable table,
+  ) : super(
+        TableManagerState(
+          db: db,
+          table: table,
+          createFilteringComposer: () =>
+              $$RoomReadMarkerTableFilterComposer($db: db, $table: table),
+          createOrderingComposer: () =>
+              $$RoomReadMarkerTableOrderingComposer($db: db, $table: table),
+          createComputedFieldComposer: () =>
+              $$RoomReadMarkerTableAnnotationComposer($db: db, $table: table),
+          updateCompanionCallback:
+              ({
+                Value<String> roomId = const Value.absent(),
+                Value<String?> parentMessageId = const Value.absent(),
+                Value<String> userId = const Value.absent(),
+                Value<DateTime> lastReadMarker = const Value.absent(),
+                Value<DateTime> dateCreate = const Value.absent(),
+                Value<DateTime?> dateUpdate = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RoomReadMarkerCompanion(
+                roomId: roomId,
+                parentMessageId: parentMessageId,
+                userId: userId,
+                lastReadMarker: lastReadMarker,
+                dateCreate: dateCreate,
+                dateUpdate: dateUpdate,
+                rowid: rowid,
+              ),
+          createCompanionCallback:
+              ({
+                required String roomId,
+                Value<String?> parentMessageId = const Value.absent(),
+                required String userId,
+                required DateTime lastReadMarker,
+                required DateTime dateCreate,
+                Value<DateTime?> dateUpdate = const Value.absent(),
+                Value<int> rowid = const Value.absent(),
+              }) => RoomReadMarkerCompanion.insert(
+                roomId: roomId,
+                parentMessageId: parentMessageId,
+                userId: userId,
+                lastReadMarker: lastReadMarker,
+                dateCreate: dateCreate,
+                dateUpdate: dateUpdate,
+                rowid: rowid,
+              ),
+          withReferenceMapper: (p0) => p0
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
+              .toList(),
+          prefetchHooksCallback: null,
+        ),
+      );
+}
+
+typedef $$RoomReadMarkerTableProcessedTableManager =
+    ProcessedTableManager<
+      _$ChatDatabase,
+      $RoomReadMarkerTable,
+      RoomReadMarkerData,
+      $$RoomReadMarkerTableFilterComposer,
+      $$RoomReadMarkerTableOrderingComposer,
+      $$RoomReadMarkerTableAnnotationComposer,
+      $$RoomReadMarkerTableCreateCompanionBuilder,
+      $$RoomReadMarkerTableUpdateCompanionBuilder,
+      (
+        RoomReadMarkerData,
+        BaseReferences<
+          _$ChatDatabase,
+          $RoomReadMarkerTable,
+          RoomReadMarkerData
+        >,
+      ),
+      RoomReadMarkerData,
+      PrefetchHooks Function()
     >;
 typedef $$UserPushTableCreateCompanionBuilder =
     UserPushCompanion Function({
@@ -6580,28 +5654,6 @@ typedef $$UserPushTableUpdateCompanionBuilder =
       Value<int> rowid,
     });
 
-final class $$UserPushTableReferences
-    extends BaseReferences<_$ChatDatabase, $UserPushTable, UserPushData> {
-  $$UserPushTableReferences(super.$_db, super.$_table, super.$_typedResult);
-
-  static $UserTable _userIdTable(_$ChatDatabase db) =>
-      db.user.createAlias($_aliasNameGenerator(db.userPush.userId, db.user.id));
-
-  $$UserTableProcessedTableManager get userId {
-    final $_column = $_itemColumn<String>('user_id')!;
-
-    final manager = $$UserTableTableManager(
-      $_db,
-      $_db.user,
-    ).filter((f) => f.id.sqlEquals($_column));
-    final item = $_typedResult.readTableOrNull(_userIdTable($_db));
-    if (item == null) return manager;
-    return ProcessedTableManager(
-      manager.$state.copyWith(prefetchedData: [item]),
-    );
-  }
-}
-
 class $$UserPushTableFilterComposer
     extends Composer<_$ChatDatabase, $UserPushTable> {
   $$UserPushTableFilterComposer({
@@ -6616,6 +5668,11 @@ class $$UserPushTableFilterComposer
     builder: (column) => ColumnFilters(column),
   );
 
+  ColumnFilters<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnFilters(column),
+  );
+
   ColumnFilters<String> get deviceName => $composableBuilder(
     column: $table.deviceName,
     builder: (column) => ColumnFilters(column),
@@ -6625,29 +5682,6 @@ class $$UserPushTableFilterComposer
     column: $table.token,
     builder: (column) => ColumnFilters(column),
   );
-
-  $$UserTableFilterComposer get userId {
-    final $$UserTableFilterComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableFilterComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$UserPushTableOrderingComposer
@@ -6664,6 +5698,11 @@ class $$UserPushTableOrderingComposer
     builder: (column) => ColumnOrderings(column),
   );
 
+  ColumnOrderings<String> get userId => $composableBuilder(
+    column: $table.userId,
+    builder: (column) => ColumnOrderings(column),
+  );
+
   ColumnOrderings<String> get deviceName => $composableBuilder(
     column: $table.deviceName,
     builder: (column) => ColumnOrderings(column),
@@ -6673,29 +5712,6 @@ class $$UserPushTableOrderingComposer
     column: $table.token,
     builder: (column) => ColumnOrderings(column),
   );
-
-  $$UserTableOrderingComposer get userId {
-    final $$UserTableOrderingComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableOrderingComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$UserPushTableAnnotationComposer
@@ -6710,6 +5726,9 @@ class $$UserPushTableAnnotationComposer
   GeneratedColumn<String> get id =>
       $composableBuilder(column: $table.id, builder: (column) => column);
 
+  GeneratedColumn<String> get userId =>
+      $composableBuilder(column: $table.userId, builder: (column) => column);
+
   GeneratedColumn<String> get deviceName => $composableBuilder(
     column: $table.deviceName,
     builder: (column) => column,
@@ -6717,29 +5736,6 @@ class $$UserPushTableAnnotationComposer
 
   GeneratedColumn<String> get token =>
       $composableBuilder(column: $table.token, builder: (column) => column);
-
-  $$UserTableAnnotationComposer get userId {
-    final $$UserTableAnnotationComposer composer = $composerBuilder(
-      composer: this,
-      getCurrentColumn: (t) => t.userId,
-      referencedTable: $db.user,
-      getReferencedColumn: (t) => t.id,
-      builder:
-          (
-            joinBuilder, {
-            $addJoinBuilderToRootComposer,
-            $removeJoinBuilderFromRootComposer,
-          }) => $$UserTableAnnotationComposer(
-            $db: $db,
-            $table: $db.user,
-            $addJoinBuilderToRootComposer: $addJoinBuilderToRootComposer,
-            joinBuilder: joinBuilder,
-            $removeJoinBuilderFromRootComposer:
-                $removeJoinBuilderFromRootComposer,
-          ),
-    );
-    return composer;
-  }
 }
 
 class $$UserPushTableTableManager
@@ -6753,9 +5749,12 @@ class $$UserPushTableTableManager
           $$UserPushTableAnnotationComposer,
           $$UserPushTableCreateCompanionBuilder,
           $$UserPushTableUpdateCompanionBuilder,
-          (UserPushData, $$UserPushTableReferences),
+          (
+            UserPushData,
+            BaseReferences<_$ChatDatabase, $UserPushTable, UserPushData>,
+          ),
           UserPushData,
-          PrefetchHooks Function({bool userId})
+          PrefetchHooks Function()
         > {
   $$UserPushTableTableManager(_$ChatDatabase db, $UserPushTable table)
     : super(
@@ -6797,54 +5796,9 @@ class $$UserPushTableTableManager
                 rowid: rowid,
               ),
           withReferenceMapper: (p0) => p0
-              .map(
-                (e) => (
-                  e.readTable(table),
-                  $$UserPushTableReferences(db, table, e),
-                ),
-              )
+              .map((e) => (e.readTable(table), BaseReferences(db, table, e)))
               .toList(),
-          prefetchHooksCallback: ({userId = false}) {
-            return PrefetchHooks(
-              db: db,
-              explicitlyWatchedTables: [],
-              addJoins:
-                  <
-                    T extends TableManagerState<
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic,
-                      dynamic
-                    >
-                  >(state) {
-                    if (userId) {
-                      state =
-                          state.withJoin(
-                                currentTable: table,
-                                currentColumn: table.userId,
-                                referencedTable: $$UserPushTableReferences
-                                    ._userIdTable(db),
-                                referencedColumn: $$UserPushTableReferences
-                                    ._userIdTable(db)
-                                    .id,
-                              )
-                              as T;
-                    }
-
-                    return state;
-                  },
-              getPrefetchedDataCallback: (items) async {
-                return [];
-              },
-            );
-          },
+          prefetchHooksCallback: null,
         ),
       );
 }
@@ -6859,9 +5813,12 @@ typedef $$UserPushTableProcessedTableManager =
       $$UserPushTableAnnotationComposer,
       $$UserPushTableCreateCompanionBuilder,
       $$UserPushTableUpdateCompanionBuilder,
-      (UserPushData, $$UserPushTableReferences),
+      (
+        UserPushData,
+        BaseReferences<_$ChatDatabase, $UserPushTable, UserPushData>,
+      ),
       UserPushData,
-      PrefetchHooks Function({bool userId})
+      PrefetchHooks Function()
     >;
 
 class $ChatDatabaseManager {
@@ -6886,6 +5843,8 @@ class $ChatDatabaseManager {
       $$RoomEventSystemTableTableManager(_db, _db.roomEventSystem);
   $$RoomMemberTableTableManager get roomMember =>
       $$RoomMemberTableTableManager(_db, _db.roomMember);
+  $$RoomReadMarkerTableTableManager get roomReadMarker =>
+      $$RoomReadMarkerTableTableManager(_db, _db.roomReadMarker);
   $$UserPushTableTableManager get userPush =>
       $$UserPushTableTableManager(_db, _db.userPush);
 }

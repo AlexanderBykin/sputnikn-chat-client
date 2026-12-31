@@ -1,11 +1,9 @@
 import 'package:drift/drift.dart';
-import 'package:sputnikn_chat_client/database/table/tables.dart';
 
 class RoomEventMessageReaction extends Table {
   TextColumn get id => text()();
-  TextColumn get roomEventMessageId =>
-      text().references(RoomEventMessage, #id)();
-  TextColumn get userId => text().references(User, #id)();
+  TextColumn get roomEventMessageId => text().customConstraint('REFERENCES room_event_message (id)')();
+  TextColumn get userId => text().customConstraint('REFERENCES user (id)')();
   TextColumn get content => text()();
   DateTimeColumn get dateCreate => dateTime()();
 
@@ -14,6 +12,6 @@ class RoomEventMessageReaction extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {roomEventMessageId, userId},
-      ];
+    {roomEventMessageId, userId},
+  ];
 }

@@ -5,4 +5,5 @@ export 'room_event_message_reaction.dart';
 export 'room_event_system.dart';
 export 'room_member.dart';
 export 'room.dart';
+export 'room_read_marker.dart';
 export 'room_event_message_attachment.dart';

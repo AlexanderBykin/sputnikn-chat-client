@@ -1,10 +1,8 @@
 import 'package:drift/drift.dart';
-import 'package:sputnikn_chat_client/database/table/tables.dart';
 
 class RoomEventMessageAttachment extends Table {
   TextColumn get id => text()();
-  TextColumn get roomEventMessageId =>
-      text().references(RoomEventMessage, #id)();
+  TextColumn get roomEventMessageId => text().customConstraint('REFERENCES room_event_message (id)')();
   TextColumn get chatAttachmentId => text()();
   TextColumn get mimeType => text()();
   DateTimeColumn get dateCreate => dateTime()();
@@ -14,6 +12,6 @@ class RoomEventMessageAttachment extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {roomEventMessageId, chatAttachmentId},
-      ];
+    {roomEventMessageId, chatAttachmentId},
+  ];
 }

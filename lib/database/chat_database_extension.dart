@@ -38,7 +38,6 @@ extension ChatDatabaseExtension on ChatDatabase {
               roomId: room.roomId,
               permission: 0,
               memberStatus: MemberStatusUtil.fromProto(member.memberStatus),
-              lastReadMarker: member.lastReadMarker.toDateTime(),
               dateCreate: DateTime.now(),
               dateUpdate: DateTime.now(),
             );
@@ -46,6 +45,23 @@ extension ChatDatabaseExtension on ChatDatabase {
         )
         .toList();
     await upsertRoomMembers(roomMembersData);
+    final roomReadMarkersData = details
+        .expand(
+          (room) => room.readMarkers.map((marker) {
+            return RoomReadMarkerData(
+              roomId: room.roomId,
+              parentMessageId: marker.hasParentMessageId() && marker.parentMessageId.isNotEmpty
+                  ? marker.parentMessageId
+                  : null,
+              userId: marker.userId,
+              lastReadMarker: marker.lastReadMarker.toDateTime(),
+              dateCreate: DateTime.now(),
+              dateUpdate: DateTime.now(),
+            );
+          }),
+        )
+        .toList();
+    await upsertRoomReadMarkers(roomReadMarkersData);
   }
 
   Future<UserData> storeAuthUser(String login, String password, String accessToken, UserDetail detail) async {
@@ -88,6 +104,7 @@ extension ChatDatabaseExtension on ChatDatabase {
         version: e.version,
         dateCreate: e.createdAt.toDateTime(),
         dateEdit: e.updatedAt.toDateTime(),
+        parentMessageId: e.hasParentMessageId() ? e.parentMessageId : null,
       );
     }).toList();
     await upsertEventMessages(events);

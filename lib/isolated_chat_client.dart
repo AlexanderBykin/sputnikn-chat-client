@@ -2,7 +2,6 @@ import 'dart:async';
 import 'dart:io';
 import 'dart:isolate';
 
-import 'package:collection/collection.dart';
 import 'package:dio/dio.dart';
 import 'package:drift/native.dart';
 import 'package:grpc/grpc.dart';
@@ -103,7 +102,12 @@ class IsolatedChatClient {
           throw Exception("Received unknown message '${message.runtimeType}'");
         }
       } catch (error, stack) {
-        args.remoteSendPort.send(ChatError(error.toString(), stack.toString()));
+        final chatError = ChatError(error.toString(), stack.toString());
+        if (message is QueueRequest) {
+          args.remoteSendPort.send(QueueResponse.failure(message.queueId, chatError));
+        } else {
+          args.remoteSendPort.send(chatError);
+        }
       }
     });
   }
@@ -216,12 +220,13 @@ class IsolatedChatClient {
           await _storeResponseToDatabase(rooms);
         }
         final syncFilter = rooms.detail.map((room) {
-          final member = room.members.toList().firstWhereOrNull(
-            (member) => member.userId == _userSession?.id,
+          final mainReadMarker = room.readMarkers.where(
+            (marker) => !marker.hasParentMessageId() || marker.parentMessageId.isEmpty,
           );
-          final sinceFilter = (member?.lastReadMarker != null)
+          final marker = mainReadMarker.isEmpty ? null : mainReadMarker.first;
+          final sinceFilter = marker != null
               ? SinceTimeFilter(
-                  since: member!.lastReadMarker,
+                  since: marker.lastReadMarker,
                   orderType: SinceTimeOrderType.sinceTimeOrderTypeNewest,
                 )
               : null;
@@ -249,6 +254,7 @@ class IsolatedChatClient {
             data,
             options: _buildCallOptions(),
           );
+          await _storeRoomReadMarker(data);
         }
       }
     } else if (request.data is CreateRoomRequest) {
@@ -300,6 +306,9 @@ class IsolatedChatClient {
         final data = request.data as RoomEventMessageRequest;
         if (request.isOffline) {
           final dateCreation = DateTime.now();
+          final parentMessageId = data.hasParentMessageId() && data.parentMessageId.isNotEmpty
+              ? data.parentMessageId
+              : null;
           await _database.upsertEventMessage(
             RoomEventMessageData(
               id: _uuid.v4(),
@@ -309,6 +318,7 @@ class IsolatedChatClient {
               version: data.version,
               dateCreate: dateCreation,
               dateEdit: dateCreation,
+              parentMessageId: parentMessageId,
             ),
           );
           // TODO(alexb): what should we do with attachments?
@@ -326,6 +336,7 @@ class IsolatedChatClient {
                   content: data.content,
                   createdAt: dateCreation.toTimestamp(),
                   updatedAt: dateCreation.toTimestamp(),
+                  parentMessageId: parentMessageId,
                 ),
               ),
             ),
@@ -426,6 +437,9 @@ class IsolatedChatClient {
           version: request.version,
           dateCreate: DateTime.now(),
           dateEdit: DateTime.now(),
+          parentMessageId: request.hasParentMessageId() && request.parentMessageId.isNotEmpty
+              ? request.parentMessageId
+              : null,
         ),
       );
     }
@@ -466,6 +480,25 @@ class IsolatedChatClient {
       await _database.storeRoomEventMessages(response.messageEvents);
       await _database.storeRoomEventSystems(response.systemEvents);
     }
+  }
+
+  Future<void> _storeRoomReadMarker(RoomReadMarkerRequest request) async {
+    if (_userSession == null) return;
+
+    final now = DateTime.now();
+    final parentMessageId = request.hasParentMessageId() && request.parentMessageId.isNotEmpty
+        ? request.parentMessageId
+        : null;
+    await _database.upsertRoomReadMarker(
+      RoomReadMarkerData(
+        roomId: request.roomId,
+        parentMessageId: parentMessageId,
+        userId: _userSession!.id,
+        lastReadMarker: request.readMarker.toDateTime(),
+        dateCreate: now,
+        dateUpdate: now,
+      ),
+    );
   }
 
   Future<DownloadMediaResponse> _downloadMediaContent(

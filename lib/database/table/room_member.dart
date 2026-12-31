@@ -1,20 +1,18 @@
 import 'package:drift/drift.dart';
-import 'package:sputnikn_chat_client/database/table/tables.dart';
 
 enum MemberStatus {
   memberStatusTypeInvited,
   memberStatusTypeJoined,
   memberStatusTypeLeft,
   memberStatusTypeKicked,
-  memberStatusTypeBanned
+  memberStatusTypeBanned,
 }
 
 class RoomMember extends Table {
-  TextColumn get roomId => text().references(Room, #id)();
-  TextColumn get userId => text().references(User, #id)();
+  TextColumn get roomId => text().customConstraint('REFERENCES room (id)')();
+  TextColumn get userId => text().customConstraint('REFERENCES user (id)')();
   IntColumn get memberStatus => intEnum<MemberStatus>()();
   IntColumn get permission => integer()();
-  DateTimeColumn get lastReadMarker => dateTime().nullable()();
   DateTimeColumn get dateCreate => dateTime()();
   DateTimeColumn get dateUpdate => dateTime().nullable()();
 

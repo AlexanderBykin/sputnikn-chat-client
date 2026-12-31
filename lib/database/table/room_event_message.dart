@@ -1,14 +1,14 @@
 import 'package:drift/drift.dart';
-import 'package:sputnikn_chat_client/database/table/tables.dart';
 
 class RoomEventMessage extends Table {
   TextColumn get id => text()();
-  TextColumn get roomId => text().references(Room, #id)();
-  TextColumn get userId => text().references(User, #id)();
+  TextColumn get roomId => text().customConstraint('REFERENCES room (id)')();
+  TextColumn get userId => text().customConstraint('REFERENCES user (id)')();
   TextColumn get content => text()();
   IntColumn get version => integer()();
   DateTimeColumn get dateCreate => dateTime()();
   DateTimeColumn get dateEdit => dateTime()();
+  TextColumn get parentMessageId => text().nullable().customConstraint('REFERENCES room_event_message (id)')();
 
   @override
   Set<Column> get primaryKey => {id};

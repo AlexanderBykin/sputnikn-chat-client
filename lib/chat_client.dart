@@ -2,6 +2,7 @@ import 'dart:async';
 import 'dart:isolate';
 
 import 'package:protobuf/protobuf.dart';
+import 'package:sputnikn_chat_client/common/extensions/extensions.dart';
 import 'package:sputnikn_chat_client/isolated_chat_client.dart';
 import 'package:sputnikn_chat_client/sputnikn_chat_client.dart';
 
@@ -213,6 +214,7 @@ class ChatClient {
     List<String> attachment,
     String content,
     int version, {
+    String? parentMessageId,
     int timeoutMillis = _defaultApiRequestTimeout,
     bool isOffline = false,
   }) {
@@ -227,6 +229,7 @@ class ChatClient {
           attachment: attachment,
           content: content,
           version: version,
+          parentMessageId: parentMessageId,
         ),
         isOffline,
       );
@@ -241,6 +244,39 @@ class ChatClient {
           onTimeout: () {
             return Future.error(
               _failCompleterResult(reqId, 'Add room event message timeout'),
+              StackTrace.current,
+            );
+          },
+        );
+  }
+
+  Future<RoomStateChangedResponse> setRoomReadMarker(
+    String roomId,
+    DateTime readMarker, {
+    String? parentMessageId,
+    int timeoutMillis = _defaultApiRequestTimeout,
+    bool isOffline = false,
+  }) {
+    final reqId = _getAndIncrementQueueId();
+    final completer = Completer<QueueResponse>();
+    _responseQueue.putIfAbsent(reqId, () => completer);
+    final request = QueueRequest(
+      reqId,
+      RoomReadMarkerRequest(
+        roomId: roomId,
+        readMarker: readMarker.toTimestamp(),
+        parentMessageId: parentMessageId,
+      ),
+      isOffline,
+    );
+    _remoteSendPort?.send(request);
+    return completer.future
+        .then(_failQueueOrResult<RoomStateChangedResponse>)
+        .timeout(
+          Duration(milliseconds: timeoutMillis),
+          onTimeout: () {
+            return Future.error(
+              _failCompleterResult(reqId, 'Set room read marker timeout'),
               StackTrace.current,
             );
           },

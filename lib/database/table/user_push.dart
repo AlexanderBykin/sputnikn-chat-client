@@ -1,9 +1,8 @@
 import 'package:drift/drift.dart';
-import 'package:sputnikn_chat_client/database/table/tables.dart';
 
 class UserPush extends Table {
   TextColumn get id => text()();
-  TextColumn get userId => text().references(User, #id)();
+  TextColumn get userId => text().customConstraint('REFERENCES user (id)')();
   TextColumn get deviceName => text()();
   TextColumn get token => text()();
 
@@ -12,6 +11,6 @@ class UserPush extends Table {
 
   @override
   List<Set<Column>> get uniqueKeys => [
-        {userId, deviceName},
-      ];
+    {userId, deviceName},
+  ];
 }

@@ -306,7 +306,6 @@ class RoomMemberDetail extends $pb.GeneratedMessage {
     $core.bool? isOnline,
     RoomMemberStatusType? memberStatus,
     $core.String? avatar,
-    $2.Timestamp? lastReadMarker,
   }) {
     final result = create();
     if (userId != null) result.userId = userId;
@@ -314,7 +313,6 @@ class RoomMemberDetail extends $pb.GeneratedMessage {
     if (isOnline != null) result.isOnline = isOnline;
     if (memberStatus != null) result.memberStatus = memberStatus;
     if (avatar != null) result.avatar = avatar;
-    if (lastReadMarker != null) result.lastReadMarker = lastReadMarker;
     return result;
   }
 
@@ -338,8 +336,6 @@ class RoomMemberDetail extends $pb.GeneratedMessage {
     ..aE<RoomMemberStatusType>(4, _omitFieldNames ? '' : 'memberStatus',
         protoName: 'memberStatus', enumValues: RoomMemberStatusType.values)
     ..aOS(5, _omitFieldNames ? '' : 'avatar')
-    ..aOM<$2.Timestamp>(6, _omitFieldNames ? '' : 'lastReadMarker',
-        protoName: 'lastReadMarker', subBuilder: $2.Timestamp.create)
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -405,17 +401,89 @@ class RoomMemberDetail extends $pb.GeneratedMessage {
   $core.bool hasAvatar() => $_has(4);
   @$pb.TagNumber(5)
   void clearAvatar() => $_clearField(5);
+}
 
-  @$pb.TagNumber(6)
-  $2.Timestamp get lastReadMarker => $_getN(5);
-  @$pb.TagNumber(6)
-  set lastReadMarker($2.Timestamp value) => $_setField(6, value);
-  @$pb.TagNumber(6)
-  $core.bool hasLastReadMarker() => $_has(5);
-  @$pb.TagNumber(6)
-  void clearLastReadMarker() => $_clearField(6);
-  @$pb.TagNumber(6)
-  $2.Timestamp ensureLastReadMarker() => $_ensure(5);
+class RoomReadMarkerDetail extends $pb.GeneratedMessage {
+  factory RoomReadMarkerDetail({
+    $core.String? userId,
+    $core.String? parentMessageId,
+    $2.Timestamp? lastReadMarker,
+  }) {
+    final result = create();
+    if (userId != null) result.userId = userId;
+    if (parentMessageId != null) result.parentMessageId = parentMessageId;
+    if (lastReadMarker != null) result.lastReadMarker = lastReadMarker;
+    return result;
+  }
+
+  RoomReadMarkerDetail._();
+
+  factory RoomReadMarkerDetail.fromBuffer($core.List<$core.int> data,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromBuffer(data, registry);
+  factory RoomReadMarkerDetail.fromJson($core.String json,
+          [$pb.ExtensionRegistry registry = $pb.ExtensionRegistry.EMPTY]) =>
+      create()..mergeFromJson(json, registry);
+
+  static final $pb.BuilderInfo _i = $pb.BuilderInfo(
+      _omitMessageNames ? '' : 'RoomReadMarkerDetail',
+      package: const $pb.PackageName(
+          _omitMessageNames ? '' : 'ru.sputnikn.api.contract.v1'),
+      createEmptyInstance: create)
+    ..aOS(1, _omitFieldNames ? '' : 'userId', protoName: 'userId')
+    ..aOS(2, _omitFieldNames ? '' : 'parentMessageId',
+        protoName: 'parentMessageId')
+    ..aOM<$2.Timestamp>(3, _omitFieldNames ? '' : 'lastReadMarker',
+        protoName: 'lastReadMarker', subBuilder: $2.Timestamp.create)
+    ..hasRequiredFields = false;
+
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomReadMarkerDetail clone() => deepCopy();
+  @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
+  RoomReadMarkerDetail copyWith(void Function(RoomReadMarkerDetail) updates) =>
+      super.copyWith((message) => updates(message as RoomReadMarkerDetail))
+          as RoomReadMarkerDetail;
+
+  @$core.override
+  $pb.BuilderInfo get info_ => _i;
+
+  @$core.pragma('dart2js:noInline')
+  static RoomReadMarkerDetail create() => RoomReadMarkerDetail._();
+  @$core.override
+  RoomReadMarkerDetail createEmptyInstance() => create();
+  @$core.pragma('dart2js:noInline')
+  static RoomReadMarkerDetail getDefault() => _defaultInstance ??=
+      $pb.GeneratedMessage.$_defaultFor<RoomReadMarkerDetail>(create);
+  static RoomReadMarkerDetail? _defaultInstance;
+
+  @$pb.TagNumber(1)
+  $core.String get userId => $_getSZ(0);
+  @$pb.TagNumber(1)
+  set userId($core.String value) => $_setString(0, value);
+  @$pb.TagNumber(1)
+  $core.bool hasUserId() => $_has(0);
+  @$pb.TagNumber(1)
+  void clearUserId() => $_clearField(1);
+
+  @$pb.TagNumber(2)
+  $core.String get parentMessageId => $_getSZ(1);
+  @$pb.TagNumber(2)
+  set parentMessageId($core.String value) => $_setString(1, value);
+  @$pb.TagNumber(2)
+  $core.bool hasParentMessageId() => $_has(1);
+  @$pb.TagNumber(2)
+  void clearParentMessageId() => $_clearField(2);
+
+  @$pb.TagNumber(3)
+  $2.Timestamp get lastReadMarker => $_getN(2);
+  @$pb.TagNumber(3)
+  set lastReadMarker($2.Timestamp value) => $_setField(3, value);
+  @$pb.TagNumber(3)
+  $core.bool hasLastReadMarker() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearLastReadMarker() => $_clearField(3);
+  @$pb.TagNumber(3)
+  $2.Timestamp ensureLastReadMarker() => $_ensure(2);
 }
 
 /// The RoomState, it will be sent to client every time Room is changed (title, avatar, members, member read markers)
@@ -425,6 +493,7 @@ class RoomDetail extends $pb.GeneratedMessage {
     $core.String? title,
     $core.String? avatar,
     $core.Iterable<RoomMemberDetail>? members,
+    $core.Iterable<RoomReadMarkerDetail>? readMarkers,
     $core.int? eventMessageUnreadCount,
     $core.int? eventSystemUnreadCount,
   }) {
@@ -433,6 +502,7 @@ class RoomDetail extends $pb.GeneratedMessage {
     if (title != null) result.title = title;
     if (avatar != null) result.avatar = avatar;
     if (members != null) result.members.addAll(members);
+    if (readMarkers != null) result.readMarkers.addAll(readMarkers);
     if (eventMessageUnreadCount != null)
       result.eventMessageUnreadCount = eventMessageUnreadCount;
     if (eventSystemUnreadCount != null)
@@ -459,9 +529,11 @@ class RoomDetail extends $pb.GeneratedMessage {
     ..aOS(3, _omitFieldNames ? '' : 'avatar')
     ..pPM<RoomMemberDetail>(4, _omitFieldNames ? '' : 'members',
         subBuilder: RoomMemberDetail.create)
-    ..aI(5, _omitFieldNames ? '' : 'eventMessageUnreadCount',
+    ..pPM<RoomReadMarkerDetail>(5, _omitFieldNames ? '' : 'readMarkers',
+        protoName: 'readMarkers', subBuilder: RoomReadMarkerDetail.create)
+    ..aI(6, _omitFieldNames ? '' : 'eventMessageUnreadCount',
         protoName: 'eventMessageUnreadCount')
-    ..aI(6, _omitFieldNames ? '' : 'eventSystemUnreadCount',
+    ..aI(7, _omitFieldNames ? '' : 'eventSystemUnreadCount',
         protoName: 'eventSystemUnreadCount')
     ..hasRequiredFields = false;
 
@@ -514,22 +586,25 @@ class RoomDetail extends $pb.GeneratedMessage {
   $pb.PbList<RoomMemberDetail> get members => $_getList(3);
 
   @$pb.TagNumber(5)
-  $core.int get eventMessageUnreadCount => $_getIZ(4);
-  @$pb.TagNumber(5)
-  set eventMessageUnreadCount($core.int value) => $_setSignedInt32(4, value);
-  @$pb.TagNumber(5)
-  $core.bool hasEventMessageUnreadCount() => $_has(4);
-  @$pb.TagNumber(5)
-  void clearEventMessageUnreadCount() => $_clearField(5);
+  $pb.PbList<RoomReadMarkerDetail> get readMarkers => $_getList(4);
 
   @$pb.TagNumber(6)
-  $core.int get eventSystemUnreadCount => $_getIZ(5);
+  $core.int get eventMessageUnreadCount => $_getIZ(5);
   @$pb.TagNumber(6)
-  set eventSystemUnreadCount($core.int value) => $_setSignedInt32(5, value);
+  set eventMessageUnreadCount($core.int value) => $_setSignedInt32(5, value);
   @$pb.TagNumber(6)
-  $core.bool hasEventSystemUnreadCount() => $_has(5);
+  $core.bool hasEventMessageUnreadCount() => $_has(5);
   @$pb.TagNumber(6)
-  void clearEventSystemUnreadCount() => $_clearField(6);
+  void clearEventMessageUnreadCount() => $_clearField(6);
+
+  @$pb.TagNumber(7)
+  $core.int get eventSystemUnreadCount => $_getIZ(6);
+  @$pb.TagNumber(7)
+  set eventSystemUnreadCount($core.int value) => $_setSignedInt32(6, value);
+  @$pb.TagNumber(7)
+  $core.bool hasEventSystemUnreadCount() => $_has(6);
+  @$pb.TagNumber(7)
+  void clearEventSystemUnreadCount() => $_clearField(7);
 }
 
 class ListRoomsResponse extends $pb.GeneratedMessage {
@@ -659,12 +734,14 @@ class SyncRoomFilter extends $pb.GeneratedMessage {
     SinceTimeFilter? sinceFilter,
     $core.int? eventLimit,
     RoomEventType? eventFilter,
+    $core.String? parentMessageId,
   }) {
     final result = create();
     if (roomId != null) result.roomId = roomId;
     if (sinceFilter != null) result.sinceFilter = sinceFilter;
     if (eventLimit != null) result.eventLimit = eventLimit;
     if (eventFilter != null) result.eventFilter = eventFilter;
+    if (parentMessageId != null) result.parentMessageId = parentMessageId;
     return result;
   }
 
@@ -688,6 +765,8 @@ class SyncRoomFilter extends $pb.GeneratedMessage {
     ..aI(3, _omitFieldNames ? '' : 'eventLimit', protoName: 'eventLimit')
     ..aE<RoomEventType>(4, _omitFieldNames ? '' : 'eventFilter',
         protoName: 'eventFilter', enumValues: RoomEventType.values)
+    ..aOS(5, _omitFieldNames ? '' : 'parentMessageId',
+        protoName: 'parentMessageId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -749,6 +828,16 @@ class SyncRoomFilter extends $pb.GeneratedMessage {
   $core.bool hasEventFilter() => $_has(3);
   @$pb.TagNumber(4)
   void clearEventFilter() => $_clearField(4);
+
+  /// When set, returns replies of this thread instead of the room's main feed
+  @$pb.TagNumber(5)
+  $core.String get parentMessageId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set parentMessageId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasParentMessageId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearParentMessageId() => $_clearField(5);
 }
 
 class SyncRoomsRequest extends $pb.GeneratedMessage {
@@ -998,6 +1087,10 @@ class RoomEventMessageDetail extends $pb.GeneratedMessage {
     $core.String? content,
     $2.Timestamp? createdAt,
     $2.Timestamp? updatedAt,
+    $core.String? parentMessageId,
+    $core.int? replyCount,
+    $2.Timestamp? lastReplyAt,
+    $core.int? unreadReplyCount,
   }) {
     final result = create();
     if (eventId != null) result.eventId = eventId;
@@ -1009,6 +1102,10 @@ class RoomEventMessageDetail extends $pb.GeneratedMessage {
     if (content != null) result.content = content;
     if (createdAt != null) result.createdAt = createdAt;
     if (updatedAt != null) result.updatedAt = updatedAt;
+    if (parentMessageId != null) result.parentMessageId = parentMessageId;
+    if (replyCount != null) result.replyCount = replyCount;
+    if (lastReplyAt != null) result.lastReplyAt = lastReplyAt;
+    if (unreadReplyCount != null) result.unreadReplyCount = unreadReplyCount;
     return result;
   }
 
@@ -1039,6 +1136,13 @@ class RoomEventMessageDetail extends $pb.GeneratedMessage {
         protoName: 'createdAt', subBuilder: $2.Timestamp.create)
     ..aOM<$2.Timestamp>(9, _omitFieldNames ? '' : 'updatedAt',
         protoName: 'updatedAt', subBuilder: $2.Timestamp.create)
+    ..aOS(10, _omitFieldNames ? '' : 'parentMessageId',
+        protoName: 'parentMessageId')
+    ..aI(11, _omitFieldNames ? '' : 'replyCount', protoName: 'replyCount')
+    ..aOM<$2.Timestamp>(12, _omitFieldNames ? '' : 'lastReplyAt',
+        protoName: 'lastReplyAt', subBuilder: $2.Timestamp.create)
+    ..aI(13, _omitFieldNames ? '' : 'unreadReplyCount',
+        protoName: 'unreadReplyCount')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1133,6 +1237,45 @@ class RoomEventMessageDetail extends $pb.GeneratedMessage {
   void clearUpdatedAt() => $_clearField(9);
   @$pb.TagNumber(9)
   $2.Timestamp ensureUpdatedAt() => $_ensure(8);
+
+  /// Empty for messages of the room's main feed, set to the root message id for thread replies
+  @$pb.TagNumber(10)
+  $core.String get parentMessageId => $_getSZ(9);
+  @$pb.TagNumber(10)
+  set parentMessageId($core.String value) => $_setString(9, value);
+  @$pb.TagNumber(10)
+  $core.bool hasParentMessageId() => $_has(9);
+  @$pb.TagNumber(10)
+  void clearParentMessageId() => $_clearField(10);
+
+  @$pb.TagNumber(11)
+  $core.int get replyCount => $_getIZ(10);
+  @$pb.TagNumber(11)
+  set replyCount($core.int value) => $_setSignedInt32(10, value);
+  @$pb.TagNumber(11)
+  $core.bool hasReplyCount() => $_has(10);
+  @$pb.TagNumber(11)
+  void clearReplyCount() => $_clearField(11);
+
+  @$pb.TagNumber(12)
+  $2.Timestamp get lastReplyAt => $_getN(11);
+  @$pb.TagNumber(12)
+  set lastReplyAt($2.Timestamp value) => $_setField(12, value);
+  @$pb.TagNumber(12)
+  $core.bool hasLastReplyAt() => $_has(11);
+  @$pb.TagNumber(12)
+  void clearLastReplyAt() => $_clearField(12);
+  @$pb.TagNumber(12)
+  $2.Timestamp ensureLastReplyAt() => $_ensure(11);
+
+  @$pb.TagNumber(13)
+  $core.int get unreadReplyCount => $_getIZ(12);
+  @$pb.TagNumber(13)
+  set unreadReplyCount($core.int value) => $_setSignedInt32(12, value);
+  @$pb.TagNumber(13)
+  $core.bool hasUnreadReplyCount() => $_has(12);
+  @$pb.TagNumber(13)
+  void clearUnreadReplyCount() => $_clearField(13);
 }
 
 class RoomEventSystemDetail extends $pb.GeneratedMessage {
@@ -1305,12 +1448,14 @@ class RoomEventMessageRequest extends $pb.GeneratedMessage {
     $core.Iterable<$core.String>? attachment,
     $core.String? content,
     $core.int? version,
+    $core.String? parentMessageId,
   }) {
     final result = create();
     if (roomId != null) result.roomId = roomId;
     if (attachment != null) result.attachment.addAll(attachment);
     if (content != null) result.content = content;
     if (version != null) result.version = version;
+    if (parentMessageId != null) result.parentMessageId = parentMessageId;
     return result;
   }
 
@@ -1332,6 +1477,8 @@ class RoomEventMessageRequest extends $pb.GeneratedMessage {
     ..pPS(2, _omitFieldNames ? '' : 'attachment')
     ..aOS(3, _omitFieldNames ? '' : 'content')
     ..aI(4, _omitFieldNames ? '' : 'version')
+    ..aOS(5, _omitFieldNames ? '' : 'parentMessageId',
+        protoName: 'parentMessageId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1383,6 +1530,16 @@ class RoomEventMessageRequest extends $pb.GeneratedMessage {
   $core.bool hasVersion() => $_has(3);
   @$pb.TagNumber(4)
   void clearVersion() => $_clearField(4);
+
+  /// When set, the message is added as a reply to the top-level message with this id
+  @$pb.TagNumber(5)
+  $core.String get parentMessageId => $_getSZ(4);
+  @$pb.TagNumber(5)
+  set parentMessageId($core.String value) => $_setString(4, value);
+  @$pb.TagNumber(5)
+  $core.bool hasParentMessageId() => $_has(4);
+  @$pb.TagNumber(5)
+  void clearParentMessageId() => $_clearField(5);
 }
 
 class RoomEventMessageResponse extends $pb.GeneratedMessage {
@@ -1708,10 +1865,12 @@ class RoomReadMarkerRequest extends $pb.GeneratedMessage {
   factory RoomReadMarkerRequest({
     $core.String? roomId,
     $2.Timestamp? readMarker,
+    $core.String? parentMessageId,
   }) {
     final result = create();
     if (roomId != null) result.roomId = roomId;
     if (readMarker != null) result.readMarker = readMarker;
+    if (parentMessageId != null) result.parentMessageId = parentMessageId;
     return result;
   }
 
@@ -1732,6 +1891,8 @@ class RoomReadMarkerRequest extends $pb.GeneratedMessage {
     ..aOS(1, _omitFieldNames ? '' : 'roomId', protoName: 'roomId')
     ..aOM<$2.Timestamp>(2, _omitFieldNames ? '' : 'readMarker',
         protoName: 'readMarker', subBuilder: $2.Timestamp.create)
+    ..aOS(3, _omitFieldNames ? '' : 'parentMessageId',
+        protoName: 'parentMessageId')
     ..hasRequiredFields = false;
 
   @$core.Deprecated('See https://github.com/google/protobuf.dart/issues/998.')
@@ -1773,6 +1934,16 @@ class RoomReadMarkerRequest extends $pb.GeneratedMessage {
   void clearReadMarker() => $_clearField(2);
   @$pb.TagNumber(2)
   $2.Timestamp ensureReadMarker() => $_ensure(1);
+
+  /// When set, updates the read marker of this thread instead of the room's main feed
+  @$pb.TagNumber(3)
+  $core.String get parentMessageId => $_getSZ(2);
+  @$pb.TagNumber(3)
+  set parentMessageId($core.String value) => $_setString(2, value);
+  @$pb.TagNumber(3)
+  $core.bool hasParentMessageId() => $_has(2);
+  @$pb.TagNumber(3)
+  void clearParentMessageId() => $_clearField(3);
 }
 
 class CreateRoomRequest extends $pb.GeneratedMessage {
